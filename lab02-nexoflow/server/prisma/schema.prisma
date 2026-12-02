@@ -1,0 +1,27 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id          String   @id
+  code        String
+  name        String
+  description String   @default("")
+  industry    String   @default("Tổng hợp")
+  templateId  String   @default("tpl-blank")
+  status      String   @default("active")
+  health      String   @default("on_track")
+  startDate   String
+  endDate     String
+  managerId   String
+  memberIds   String
+  color       String
+  phases      String
+  createdAt   String
+  updatedAt   DateTime @updatedAt
+}

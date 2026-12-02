@@ -1,0 +1,23 @@
+{
+  "base": "http://127.0.0.1:63554",
+  "viewport": [
+    1600,
+    1100
+  ],
+  "mobile": [
+    390,
+    844
+  ],
+  "steps": [
+    "All 8 members: four KPI counts, exact drilldown task IDs, personal Action Center and no manager controls",
+    "Own status updates, unchanged foreign tasks, stale drilldown cleared on selected-member switch",
+    "Due 08/11 is labeled Sắp đến hạn; member desktop and 390px layout captured without horizontal overflow",
+    "Manager portfolio charts/KPIs/coordination retained; prior project scope does not leak into member view",
+    "Reschedule Preview/Cancel are mutation-free; Apply/Undo/Redo restore exact task/project values",
+    "Shared schedule data rendered in Dashboard, Projects, Reports, Roadmap and Workload",
+    "Reassign Preview/Cancel/Apply/Undo/Redo includes cross-project membership and Workload refresh; fixture restored",
+    "localStorage survives reload with restored task/project data",
+    "Zero browser runtime/console errors"
+  ],
+  "errors": []
+}

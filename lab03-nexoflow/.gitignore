@@ -1,0 +1,10 @@
+node_modules/
+dist/
+server/dist/
+.vite/
+*.local
+.env
+server/.env
+server/prisma/*.db
+server/prisma/*.db-journal
+*.log

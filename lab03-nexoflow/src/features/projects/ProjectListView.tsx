@@ -32,7 +32,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
   tasks,
   allProjectTasks,
 }) => {
-  const { users, updateTask, setSelectedTaskId } = useAppStore();
+  const { users, updateTaskApi, setSelectedTaskId, addToast } = useAppStore();
   const [collapsedPhases, setCollapsedPhases] = useState<Record<string, boolean>>({});
   const [collapsedParents, setCollapsedParents] = useState<Record<string, boolean>>({});
   // Progressive Disclosure (P1-03): Default to clean 4 core columns; user can toggle extended columns
@@ -238,9 +238,18 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                   aria-label={`Trạng thái của ${rowTask.title}`}
                                   value={rowTask.status}
                                   onChange={(e) =>
-                                    updateTask(rowTask.id, {
+                                    void updateTaskApi(rowTask.id, {
                                       status: e.target.value as TaskStatus,
-                                    })
+                                    }).catch((err) =>
+                                      addToast({
+                                        title: 'Cập nhật trạng thái thất bại',
+                                        description:
+                                          err instanceof Error
+                                            ? err.message
+                                            : 'Không thể cập nhật.',
+                                        type: 'error',
+                                      })
+                                    )
                                   }
                                   className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer focus:outline-none ${
                                     TASK_STATUS_CONFIG[rowTask.status].badgeClass
@@ -268,9 +277,18 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                     aria-label={`Người phụ trách ${rowTask.title}`}
                                     value={rowTask.assigneeId || ''}
                                     onChange={(e) =>
-                                      updateTask(rowTask.id, {
+                                      void updateTaskApi(rowTask.id, {
                                         assigneeId: e.target.value ? e.target.value : null,
-                                      })
+                                      }).catch((err) =>
+                                        addToast({
+                                          title: 'Cập nhật người phụ trách thất bại',
+                                          description:
+                                            err instanceof Error
+                                              ? err.message
+                                              : 'Không thể cập nhật.',
+                                          type: 'error',
+                                        })
+                                      )
                                     }
                                     className="text-xs font-medium text-slate-700 bg-transparent hover:bg-slate-100 rounded px-1.5 py-1 focus:outline-none cursor-pointer max-w-[130px] truncate"
                                   >

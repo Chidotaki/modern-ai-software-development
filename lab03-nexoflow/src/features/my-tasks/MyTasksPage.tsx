@@ -25,7 +25,8 @@ export const MyTasksPage: React.FC = () => {
     tasks,
     currentUserId,
     setCurrentUserId,
-    updateTask,
+    updateTaskApi,
+    addToast,
     setSelectedTaskId,
   } = useAppStore();
 
@@ -175,9 +176,16 @@ export const MyTasksPage: React.FC = () => {
                   aria-label={`Trạng thái ${task.title}`}
                   value={task.status}
                   onChange={(e) =>
-                    updateTask(task.id, {
+                    void updateTaskApi(task.id, {
                       status: e.target.value as TaskStatus,
-                    })
+                    }).catch((err) =>
+                      addToast({
+                        title: 'Cập nhật trạng thái thất bại',
+                        description:
+                          err instanceof Error ? err.message : 'Không thể cập nhật.',
+                        type: 'error',
+                      })
+                    )
                   }
                   className={`text-xs font-semibold px-3 py-1.5 rounded-full border cursor-pointer ${
                     TASK_STATUS_CONFIG[task.status].badgeClass

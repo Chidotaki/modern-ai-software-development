@@ -15,7 +15,7 @@ interface QuickAddTaskBarProps {
 }
 
 export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) => {
-  const { projects, tasks, users, quickAddTask } = useAppStore();
+  const { projects, tasks, users, quickAddTaskApi, addToast } = useAppStore();
   const project = projects.find((p) => p.id === projectId);
   const projectTasks = tasks.filter((t) => t.projectId === projectId);
 
@@ -35,6 +35,7 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
   const [predecessorId, setPredecessorId] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [submitting, setSubmitting] = useState<boolean>(false);
 
   const effectiveStart = showAdvanced ? startDate : DEMO_TODAY;
   const effectiveDue = isMilestone
@@ -51,32 +52,46 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
     showAdvanced && isMilestone
   );
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!title.trim()) {
       setError('Vui lòng nhập tên công việc cần thêm.');
       return;
     }
     setError('');
+    setSubmitting(true);
 
-    quickAddTask({
-      projectId,
-      phaseId: phaseId || project?.phases[0]?.id,
-      title: title.trim(),
-      assigneeId: assigneeId || null,
-      startDate: fsEvaluation.validStartDate,
-      dueDate: fsEvaluation.validDueDate,
-      priority: showAdvanced ? priority : 'medium',
-      estimatedHours: isMilestone ? 0 : showAdvanced ? estimatedHours : 12,
-      isMilestone: showAdvanced ? isMilestone : false,
-      predecessorIds: showAdvanced && predecessorId ? [predecessorId] : [],
-      description: showAdvanced ? description : '',
-    });
+    try {
+      await quickAddTaskApi({
+        projectId,
+        phaseId: phaseId || project?.phases[0]?.id,
+        title: title.trim(),
+        assigneeId: assigneeId || null,
+        startDate: fsEvaluation.validStartDate,
+        dueDate: fsEvaluation.validDueDate,
+        priority: showAdvanced ? priority : 'medium',
+        estimatedHours: isMilestone ? 0 : showAdvanced ? estimatedHours : 12,
+        isMilestone: showAdvanced ? isMilestone : false,
+        predecessorIds: showAdvanced && predecessorId ? [predecessorId] : [],
+        description: showAdvanced ? description : '',
+      });
 
-    setTitle('');
-    setDescription('');
-    setPredecessorId('');
-    setIsMilestone(false);
+      setTitle('');
+      setDescription('');
+      setPredecessorId('');
+      setIsMilestone(false);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể tạo công việc trên máy chủ.';
+      setError(msg);
+      addToast({
+        title: 'Thêm công việc thất bại',
+        description: msg,
+        type: 'error',
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

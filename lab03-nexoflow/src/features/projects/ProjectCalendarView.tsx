@@ -26,12 +26,13 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
   projectId,
   tasks,
 }) => {
-  const { setSelectedTaskId, quickAddTask } = useAppStore();
+  const { setSelectedTaskId, quickAddTaskApi, addToast } = useAppStore();
   const [currentMonthDate, setCurrentMonthDate] = useState<Date>(
     parseISO(DEMO_TODAY)
   );
   const [quickAddDate, setQuickAddDate] = useState<string | null>(null);
   const [quickTitle, setQuickTitle] = useState('');
+  const [submittingQuick, setSubmittingQuick] = useState(false);
 
   const monthStart = startOfMonth(currentMonthDate);
   const monthEnd = endOfMonth(monthStart);
@@ -45,19 +46,30 @@ export const ProjectCalendarView: React.FC<ProjectCalendarViewProps> = ({
 
   const weekDayHeaders = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'CN'];
 
-  const handleQuickCreateOnDate = (e: React.FormEvent, dateStr: string) => {
+  const handleQuickCreateOnDate = async (e: React.FormEvent, dateStr: string) => {
     e.preventDefault();
-    if (!quickTitle.trim()) return;
-    quickAddTask({
-      projectId,
-      title: quickTitle.trim(),
-      assigneeId: 'u-lan',
-      startDate: dateStr,
-      dueDate: dateStr,
-      estimatedHours: 8,
-    });
-    setQuickTitle('');
-    setQuickAddDate(null);
+    if (submittingQuick || !quickTitle.trim()) return;
+    setSubmittingQuick(true);
+    try {
+      await quickAddTaskApi({
+        projectId,
+        title: quickTitle.trim(),
+        assigneeId: 'u-lan',
+        startDate: dateStr,
+        dueDate: dateStr,
+        estimatedHours: 8,
+      });
+      setQuickTitle('');
+      setQuickAddDate(null);
+    } catch (err) {
+      addToast({
+        title: 'Thêm công việc thất bại',
+        description: err instanceof Error ? err.message : 'Không thể tạo công việc.',
+        type: 'error',
+      });
+    } finally {
+      setSubmittingQuick(false);
+    }
   };
 
   return (

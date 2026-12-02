@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { AlertTriangle, ArrowRight, Calendar, Check, GitBranch, X } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { formatDateVN } from '../../utils/calculations';
@@ -6,9 +6,11 @@ import { formatDateVN } from '../../utils/calculations';
 export const ScheduleConflictModal: React.FC = () => {
   const {
     scheduleConflictPreview,
-    commitScheduleConflictPreview,
+    commitScheduleConflictPreviewApi,
     cancelScheduleConflictPreview,
+    addToast,
   } = useAppStore();
+  const [committing, setCommitting] = useState(false);
 
   if (!scheduleConflictPreview) return null;
 
@@ -182,18 +184,38 @@ export const ScheduleConflictModal: React.FC = () => {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              disabled={committing}
               onClick={cancelScheduleConflictPreview}
-              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors"
+              className="px-4 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-200/70 transition-colors disabled:opacity-50"
             >
               Hủy thay đổi
             </button>
             <button
               type="button"
-              onClick={commitScheduleConflictPreview}
-              className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center gap-1.5 transition-colors"
+              disabled={committing}
+              onClick={async () => {
+                setCommitting(true);
+                try {
+                  await commitScheduleConflictPreviewApi();
+                } catch (err) {
+                  addToast({
+                    title: 'Lưu thay đổi lịch trình thất bại',
+                    description:
+                      err instanceof Error ? err.message : 'Không thể đồng bộ lịch trình.',
+                    type: 'error',
+                  });
+                } finally {
+                  setCommitting(false);
+                }
+              }}
+              className="px-4 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 shadow-xs inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
             >
               <Check className="w-4 h-4" />
-              <span>Xác nhận & Cập nhật {scheduleConflictPreview.changes.length} công việc</span>
+              <span>
+                {committing
+                  ? 'Đang lưu...'
+                  : `Xác nhận & Cập nhật ${scheduleConflictPreview.changes.length} công việc`}
+              </span>
             </button>
           </div>
         </div>

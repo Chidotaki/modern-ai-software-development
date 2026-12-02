@@ -32,7 +32,7 @@ const BOARD_COLUMNS: TaskStatus[] = [
 ];
 
 export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({ tasks }) => {
-  const { users, updateTask, setSelectedTaskId, addToast } = useAppStore();
+  const { users, updateTaskApi, setSelectedTaskId, addToast } = useAppStore();
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
 
@@ -42,7 +42,7 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({ tasks }) => 
     e.dataTransfer.effectAllowed = 'move';
   };
 
-  const handleDropOnColumn = (e: React.DragEvent, targetStatus: TaskStatus) => {
+  const handleDropOnColumn = async (e: React.DragEvent, targetStatus: TaskStatus) => {
     e.preventDefault();
     const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
     setDraggedTaskId(null);
@@ -52,16 +52,24 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({ tasks }) => 
     const task = tasks.find((t) => t.id === taskId);
     if (!task || task.status === targetStatus) return;
 
-    updateTask(taskId, {
-      status: targetStatus,
-      progress: targetStatus === 'completed' ? 100 : task.progress,
-    });
+    try {
+      await updateTaskApi(taskId, {
+        status: targetStatus,
+        progress: targetStatus === 'completed' ? 100 : task.progress,
+      });
 
-    addToast({
-      title: `Đã chuyển sang "${TASK_STATUS_CONFIG[targetStatus].label}"`,
-      description: `[${task.code}] ${task.title}`,
-      type: 'success',
-    });
+      addToast({
+        title: `Đã chuyển sang "${TASK_STATUS_CONFIG[targetStatus].label}"`,
+        description: `[${task.code}] ${task.title}`,
+        type: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Cập nhật trạng thái thất bại',
+        description: err instanceof Error ? err.message : 'Không thể chuyển trạng thái.',
+        type: 'error',
+      });
+    }
   };
 
   return (
@@ -146,9 +154,16 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({ tasks }) => 
                           aria-label={`Đổi trạng thái ${task.title}`}
                           value={task.status}
                           onChange={(e) =>
-                            updateTask(task.id, {
+                            void updateTaskApi(task.id, {
                               status: e.target.value as TaskStatus,
-                            })
+                            }).catch((err) =>
+                              addToast({
+                                title: 'Cập nhật trạng thái thất bại',
+                                description:
+                                  err instanceof Error ? err.message : 'Không thể cập nhật.',
+                                type: 'error',
+                              })
+                            )
                           }
                           className="text-[10px] bg-slate-50 border border-slate-200 rounded px-1 py-0.5 text-slate-600 hover:border-indigo-400 focus:outline-none cursor-pointer"
                           title="Chuyển cột trạng thái (Thao tác nhanh không cần kéo thả)"

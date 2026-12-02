@@ -38,7 +38,7 @@ export const WorkloadPage: React.FC = () => {
     users,
     projects,
     tasks,
-    updateTask,
+    updateTaskApi,
     setSelectedTaskId,
     addToast,
   } = useAppStore();
@@ -67,22 +67,30 @@ export const WorkloadPage: React.FC = () => {
   );
   const totalPlanned = memberWorkloads.reduce((s, m) => s + m.plannedHours, 0);
 
-  const handleReassignTask = (taskId: string, newAssigneeId: string) => {
+  const handleReassignTask = async (taskId: string, newAssigneeId: string) => {
     const task = tasks.find((t) => t.id === taskId);
     const newUser = users.find((u) => u.id === newAssigneeId);
     if (!task) return;
 
-    updateTask(taskId, {
-      assigneeId: newAssigneeId || null,
-    });
+    try {
+      await updateTaskApi(taskId, {
+        assigneeId: newAssigneeId || null,
+      });
 
-    addToast({
-      title: 'Đã điều phối lại nhân sự phụ trách',
-      description: `Công việc [${task.code}] "${task.title}" (${task.estimatedHours}h) đã chuyển sang ${
-        newUser ? newUser.name : 'Chưa phân công'
-      }.`,
-      type: 'success',
-    });
+      addToast({
+        title: 'Đã điều phối lại nhân sự phụ trách',
+        description: `Công việc [${task.code}] "${task.title}" (${task.estimatedHours}h) đã chuyển sang ${
+          newUser ? newUser.name : 'Chưa phân công'
+        }.`,
+        type: 'success',
+      });
+    } catch (err) {
+      addToast({
+        title: 'Điều phối nhân sự thất bại',
+        description: err instanceof Error ? err.message : 'Không thể cập nhật.',
+        type: 'error',
+      });
+    }
   };
 
   const chartData = memberWorkloads.map((mw) => ({

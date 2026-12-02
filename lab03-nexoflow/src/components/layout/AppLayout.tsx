@@ -40,8 +40,13 @@ export const AppLayout: React.FC = () => {
     setCurrentUserId,
     setSelectedTaskId,
     openCreateProjectModal,
-    loadProjectsFromApi,
+    initializeWorkspaceFromApi,
+    projectsLoading,
+    projectsLoaded,
     projectsApiError,
+    tasksLoading,
+    tasksLoaded,
+    tasksApiError,
     resetDemoDataApi,
     addToast,
     sidebarCollapsed,
@@ -55,8 +60,12 @@ export const AppLayout: React.FC = () => {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   useEffect(() => {
-    void loadProjectsFromApi();
-  }, [loadProjectsFromApi]);
+    void initializeWorkspaceFromApi();
+  }, [initializeWorkspaceFromApi]);
+
+  const workspaceApiError = projectsApiError || tasksApiError;
+  const isInitialHydrating =
+    (!projectsLoaded || !tasksLoaded) && (projectsLoading || tasksLoading);
 
   const handleResetDemo = async () => {
     try {
@@ -603,24 +612,30 @@ export const AppLayout: React.FC = () => {
 
         {/* Page Outlet */}
         <main className="flex-1 min-w-0 flex flex-col">
-          {projectsApiError && (
+          {workspaceApiError && (
             <div
               role="alert"
               className="mx-3 sm:mx-5 mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-3"
             >
               <span>
-                <strong>Lỗi API Dự án:</strong> {projectsApiError}
+                <strong>Lỗi API Máy chủ:</strong> {workspaceApiError}
               </span>
               <button
                 type="button"
-                onClick={() => void loadProjectsFromApi()}
+                onClick={() => void initializeWorkspaceFromApi()}
                 className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 shrink-0"
               >
                 Thử lại
               </button>
             </div>
           )}
-          <Outlet />
+          {isInitialHydrating ? (
+            <div className="p-8 text-center text-xs text-slate-500">
+              Đang đồng bộ dữ liệu Dự án và Công việc từ máy chủ...
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 

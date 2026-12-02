@@ -114,6 +114,7 @@ interface AppState {
   dismissToast: (id: string) => void;
 
   // Project CRUD (sync helpers kept for domain/unit tests; *Api methods are authoritative for UI)
+  initializeWorkspaceFromApi: () => Promise<void>;
   loadProjectsFromApi: () => Promise<void>;
   createProjectFromTemplate: (input: CreateProjectInput) => Project;
   createProjectFromTemplateApi: (input: CreateProjectInput) => Promise<Project>;
@@ -135,7 +136,9 @@ interface AppState {
 
   // Dependencies & Smart Timeline Scheduling
   addTaskDependency: (taskId: string, predecessorId: string) => { ok: boolean; message: string };
+  addTaskDependencyApi: (taskId: string, predecessorId: string) => Promise<{ ok: boolean; message: string }>;
   removeTaskDependency: (taskId: string, predecessorId: string) => void;
+  removeTaskDependencyApi: (taskId: string, predecessorId: string) => Promise<void>;
   proposeTaskScheduleChange: (
     taskId: string,
     newStartDate: string,
@@ -145,6 +148,15 @@ interface AppState {
     hasPredecessorViolation: boolean;
     preview: ScheduleConflictPreview;
   };
+  proposeTaskScheduleChangeApi: (
+    taskId: string,
+    newStartDate: string,
+    newDueDate: string
+  ) => Promise<{
+    hasDependentsImpact: boolean;
+    hasPredecessorViolation: boolean;
+    preview: ScheduleConflictPreview;
+  }>;
   commitScheduleConflictPreview: () => void;
   commitScheduleConflictPreviewApi: () => Promise<void>;
   cancelScheduleConflictPreview: () => void;
@@ -200,11 +212,24 @@ interface AppState {
   resetDemoDataApi: () => Promise<void>;
 }
 
-// Monotonic request tokens to prevent stale API responses from overwriting newer confirmed state
+// Monotonic request tokens + per-entity serialized mutation queues to prevent races in SQLite
 let latestProjectsLoadSeq = 0;
 let latestTasksLoadSeq = 0;
 let latestBatchMutationSeq = 0;
 const taskMutationSeq = new Map<string, number>();
+const entityMutationQueues = new Map<string, Promise<unknown>>();
+
+function enqueueEntityMutation<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const prev = entityMutationQueues.get(key) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  const tracked = next.finally(() => {
+    if (entityMutationQueues.get(key) === tracked) {
+      entityMutationQueues.delete(key);
+    }
+  });
+  entityMutationQueues.set(key, tracked);
+  return next;
+}
 
 function nextTaskSeq(taskId: string): number {
   const next = (taskMutationSeq.get(taskId) ?? 0) + 1;
@@ -502,6 +527,12 @@ export const useAppStore = create<AppState>()(
           toasts: state.toasts.filter((t) => t.id !== id),
         })),
 
+      initializeWorkspaceFromApi: async () => {
+        // Strict hydration order: Projects (+ safe legacy migration) FIRST, then Tasks
+        await get().loadProjectsFromApi();
+        await get().loadTasksFromApi();
+      },
+
       loadProjectsFromApi: async () => {
         const seq = ++latestProjectsLoadSeq;
         set({ projectsLoading: true, projectsApiError: null });
@@ -608,18 +639,20 @@ export const useAppStore = create<AppState>()(
       },
 
       updateProjectApi: async (projectId, updates) => {
-        const updatedProject = await projectsApi.update(projectId, updates);
-        set((state) => ({
-          projects: state.projects.map((p) =>
-            p.id === projectId ? updatedProject : p
-          ),
-          projectsApiError: null,
-        }));
-        get().addToast({
-          title: 'Đã cập nhật thông tin dự án',
-          type: 'success',
+        return enqueueEntityMutation(`project:${projectId}`, async () => {
+          const updatedProject = await projectsApi.update(projectId, updates);
+          set((state) => ({
+            projects: state.projects.map((p) =>
+              p.id === projectId ? updatedProject : p
+            ),
+            projectsApiError: null,
+          }));
+          get().addToast({
+            title: 'Đã cập nhật thông tin dự án',
+            type: 'success',
+          });
+          return updatedProject;
         });
-        return updatedProject;
       },
 
       deleteProject: (projectId) => {
@@ -920,157 +953,285 @@ export const useAppStore = create<AppState>()(
       },
 
       updateTaskApi: async (taskId, updates) => {
-        const state = get();
-        const existing = state.tasks.find((t) => t.id === taskId);
-        if (!existing) return null;
-        if (
-          state.rolePerspective === 'member' &&
-          updates.status !== undefined &&
-          existing.assigneeId !== state.currentUserId
-        ) {
-          return null;
-        }
-
-        const projectTasks = state.tasks.filter((t) => t.projectId === existing.projectId);
-        let sanitizedPredecessorIds = existing.predecessorIds;
-        if (updates.predecessorIds !== undefined) {
-          sanitizedPredecessorIds = Array.from(
-            new Set(
-              updates.predecessorIds.filter(
-                (pid) =>
-                  pid !== taskId &&
-                  projectTasks.some((pt) => pt.id === pid) &&
-                  !wouldCreateDependencyCycle(state.tasks, taskId, pid)
-              )
-            )
-          );
-        }
-
-        const nextIsMilestone =
-          updates.isMilestone !== undefined ? updates.isMilestone : existing.isMilestone;
-        const hasDateOrDepUpdate =
-          updates.startDate !== undefined ||
-          updates.dueDate !== undefined ||
-          updates.predecessorIds !== undefined ||
-          updates.isMilestone !== undefined;
-
-        const candidateStart = updates.startDate ?? existing.startDate;
-        const rawCandidateDue = updates.dueDate ?? existing.dueDate;
-        const candidateDue = nextIsMilestone
-          ? candidateStart
-          : rawCandidateDue >= candidateStart
-          ? rawCandidateDue
-          : candidateStart;
-
-        const apiUpdates: Partial<Omit<Task, 'id' | 'projectId'>> = {
-          ...updates,
-          updatedAt: DEMO_TODAY,
-        };
-        delete (apiUpdates as Partial<Task>).id;
-        delete (apiUpdates as Partial<Task>).projectId;
-        if (updates.predecessorIds !== undefined) {
-          apiUpdates.predecessorIds = sanitizedPredecessorIds;
-        }
-        if (updates.status === 'completed' && updates.progress === undefined) {
-          apiUpdates.progress = 100;
-        } else if (
-          updates.status &&
-          updates.status !== 'completed' &&
-          existing.status === 'completed' &&
-          updates.progress === undefined
-        ) {
-          apiUpdates.progress = 50;
-        }
-
-        // If schedule change causes FS conflict or downstream propagation, open preview first
-        if (hasDateOrDepUpdate) {
-          const dateChanged =
-            candidateStart !== existing.startDate || candidateDue !== existing.dueDate;
-          const predCheck = evaluatePredecessorConstraints(
-            projectTasks,
-            sanitizedPredecessorIds,
-            candidateStart,
-            candidateDue,
-            Boolean(nextIsMilestone)
-          );
-          if (dateChanged || predCheck.hasPredecessorViolation) {
-            const preview = computeScheduleConflictPreview(
-              state.tasks,
-              taskId,
-              candidateStart,
-              candidateDue
-            );
-            const hasDependentsImpact = preview.changes.length > 1;
-            if (hasDependentsImpact || preview.hasPredecessorViolation) {
-              set({ scheduleConflictPreview: preview });
-              return null;
-            }
-            apiUpdates.startDate = candidateStart;
-            apiUpdates.dueDate = candidateDue;
+        return enqueueEntityMutation(`task:${taskId}`, async () => {
+          const state = get();
+          const existing = state.tasks.find((t) => t.id === taskId);
+          if (!existing) return null;
+          if (
+            state.rolePerspective === 'member' &&
+            updates.status !== undefined &&
+            existing.assigneeId !== state.currentUserId
+          ) {
+            return null;
           }
-        }
 
-        const seq = nextTaskSeq(taskId);
-        const saved = await tasksApi.update(taskId, apiUpdates);
-        if (!isLatestTaskSeq(taskId, seq)) return saved;
+          const projectTasks = state.tasks.filter((t) => t.projectId === existing.projectId);
+          let sanitizedPredecessorIds = existing.predecessorIds;
+          if (updates.predecessorIds !== undefined) {
+            sanitizedPredecessorIds = Array.from(
+              new Set(
+                updates.predecessorIds.filter(
+                  (pid) =>
+                    pid !== taskId &&
+                    projectTasks.some((pt) => pt.id === pid) &&
+                    !wouldCreateDependencyCycle(state.tasks, taskId, pid)
+                )
+              )
+            );
+          }
 
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => (t.id === taskId ? saved : t)),
-          tasksApiError: null,
-        }));
-        return saved;
+          const nextIsMilestone =
+            updates.isMilestone !== undefined ? updates.isMilestone : existing.isMilestone;
+          const hasDateOrDepUpdate =
+            updates.startDate !== undefined ||
+            updates.dueDate !== undefined ||
+            updates.predecessorIds !== undefined ||
+            updates.isMilestone !== undefined;
+
+          const candidateStart = updates.startDate ?? existing.startDate;
+          const rawCandidateDue = updates.dueDate ?? existing.dueDate;
+          const candidateDue = nextIsMilestone
+            ? candidateStart
+            : rawCandidateDue >= candidateStart
+            ? rawCandidateDue
+            : candidateStart;
+
+          const apiUpdates: Partial<Omit<Task, 'id' | 'projectId'>> = {
+            ...updates,
+            updatedAt: DEMO_TODAY,
+          };
+          delete (apiUpdates as Partial<Task>).id;
+          delete (apiUpdates as Partial<Task>).projectId;
+          if (updates.predecessorIds !== undefined) {
+            apiUpdates.predecessorIds = sanitizedPredecessorIds;
+          }
+          if (updates.status === 'completed' && updates.progress === undefined) {
+            apiUpdates.progress = 100;
+          } else if (
+            updates.status &&
+            updates.status !== 'completed' &&
+            existing.status === 'completed' &&
+            updates.progress === undefined
+          ) {
+            apiUpdates.progress = 50;
+          }
+
+          // If schedule change causes FS conflict or downstream propagation, open preview first
+          if (hasDateOrDepUpdate) {
+            const dateChanged =
+              candidateStart !== existing.startDate || candidateDue !== existing.dueDate;
+            const predCheck = evaluatePredecessorConstraints(
+              projectTasks,
+              sanitizedPredecessorIds,
+              candidateStart,
+              candidateDue,
+              Boolean(nextIsMilestone)
+            );
+            if (dateChanged || predCheck.hasPredecessorViolation) {
+              const preview = computeScheduleConflictPreview(
+                state.tasks,
+                taskId,
+                candidateStart,
+                candidateDue
+              );
+              const hasDependentsImpact = preview.changes.length > 1;
+              if (hasDependentsImpact || preview.hasPredecessorViolation) {
+                set({ scheduleConflictPreview: preview });
+                return null;
+              }
+              apiUpdates.startDate = candidateStart;
+              apiUpdates.dueDate = candidateDue;
+            }
+          }
+
+          const seq = nextTaskSeq(taskId);
+          const saved = await tasksApi.update(taskId, apiUpdates);
+          if (!isLatestTaskSeq(taskId, seq)) return saved;
+
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === taskId ? saved : t)),
+            tasksApiError: null,
+          }));
+          return saved;
+        });
       },
 
       deleteTaskApi: async (taskId) => {
-        // Delete from SQLite FIRST (recursive descendants + predecessor cleanup)
-        const res = await tasksApi.remove(taskId);
-        const removedIds = new Set(res.deletedIds);
+        return enqueueEntityMutation(`task:${taskId}`, async () => {
+          // Delete from SQLite FIRST (recursive descendants + predecessor cleanup)
+          const res = await tasksApi.remove(taskId);
+          const removedIds = new Set(res.deletedIds);
 
-        set((state) => {
-          const hasPreviewOverlap =
-            state.scheduleConflictPreview?.changes.some((c) => removedIds.has(c.taskId)) ||
-            (state.scheduleConflictPreview?.pendingDependency &&
-              (removedIds.has(state.scheduleConflictPreview.pendingDependency.taskId) ||
-                removedIds.has(
-                  state.scheduleConflictPreview.pendingDependency.predecessorId
-                )));
+          set((state) => {
+            const hasPreviewOverlap =
+              state.scheduleConflictPreview?.changes.some((c) => removedIds.has(c.taskId)) ||
+              (state.scheduleConflictPreview?.pendingDependency &&
+                (removedIds.has(state.scheduleConflictPreview.pendingDependency.taskId) ||
+                  removedIds.has(
+                    state.scheduleConflictPreview.pendingDependency.predecessorId
+                  )));
 
-          return {
-            tasks: state.tasks
-              .filter((t) => !removedIds.has(t.id))
-              .map((t) => ({
-                ...t,
-                predecessorIds: t.predecessorIds.filter((pid) => !removedIds.has(pid)),
-              })),
-            selectedTaskId:
-              state.selectedTaskId && removedIds.has(state.selectedTaskId)
+            return {
+              tasks: state.tasks
+                .filter((t) => !removedIds.has(t.id))
+                .map((t) => ({
+                  ...t,
+                  predecessorIds: t.predecessorIds.filter((pid) => !removedIds.has(pid)),
+                })),
+              selectedTaskId:
+                state.selectedTaskId && removedIds.has(state.selectedTaskId)
+                  ? null
+                  : state.selectedTaskId,
+              scheduleConflictPreview: hasPreviewOverlap
                 ? null
-                : state.selectedTaskId,
-            scheduleConflictPreview: hasPreviewOverlap
-              ? null
-              : state.scheduleConflictPreview,
-            tasksApiError: null,
-          };
-        });
+                : state.scheduleConflictPreview,
+              tasksApiError: null,
+            };
+          });
 
-        get().addToast({
-          title: 'Đã xóa công việc và các công việc con liên quan',
-          type: 'info',
+          get().addToast({
+            title: 'Đã xóa công việc và các công việc con liên quan',
+            type: 'info',
+          });
         });
       },
 
       addCommentToTaskApi: async (taskId, text, userId) => {
-        const state = get();
-        const authorId = userId || state.currentUserId;
-        const res = await tasksApi.addComment(taskId, {
-          userId: authorId,
-          text: text.trim(),
+        return enqueueEntityMutation(`task:${taskId}`, async () => {
+          const state = get();
+          const authorId = userId || state.currentUserId;
+          const res = await tasksApi.addComment(taskId, {
+            userId: authorId,
+            text: text.trim(),
+          });
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === taskId ? res.task : t)),
+            tasksApiError: null,
+          }));
+          return res.comment;
         });
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => (t.id === taskId ? res.task : t)),
-          tasksApiError: null,
-        }));
-        return res.comment;
+      },
+
+      addTaskDependencyApi: async (taskId, predecessorId) => {
+        return enqueueEntityMutation(`task:${taskId}`, async () => {
+          const state = get();
+          const target = state.tasks.find((t) => t.id === taskId);
+          const pred = state.tasks.find((t) => t.id === predecessorId);
+          if (!target || !pred) {
+            return { ok: false, message: 'Không tìm thấy công việc.' };
+          }
+          if (target.projectId !== pred.projectId) {
+            get().addToast({
+              title: 'Không hỗ trợ phụ thuộc liên dự án',
+              description:
+                'Quan hệ Finish-to-Start chỉ áp dụng giữa các công việc trong cùng một dự án.',
+              type: 'error',
+            });
+            return {
+              ok: false,
+              message: 'Không thể tạo phụ thuộc giữa hai dự án khác nhau.',
+            };
+          }
+          if (taskId === predecessorId) {
+            return { ok: false, message: 'Công việc không thể phụ thuộc vào chính nó.' };
+          }
+          if (target.predecessorIds.includes(predecessorId)) {
+            return { ok: false, message: 'Quan hệ phụ thuộc này đã tồn tại.' };
+          }
+          if (wouldCreateDependencyCycle(state.tasks, taskId, predecessorId)) {
+            get().addToast({
+              title: 'Chặn phụ thuộc vòng tròn (Circular Dependency)',
+              description: `Không thể đặt [${pred.code}] làm tiền nhiệm của [${target.code}] vì sẽ tạo vòng lặp vô hạn.`,
+              type: 'error',
+            });
+            return { ok: false, message: 'Phát hiện phụ thuộc vòng tròn!' };
+          }
+
+          const simulatedTasks = state.tasks.map((t) =>
+            t.id === taskId
+              ? { ...t, predecessorIds: [...t.predecessorIds, predecessorId] }
+              : t
+          );
+
+          const predDue = parseISO(pred.dueDate);
+          const minTargetStart = format(addDays(predDue, 1), 'yyyy-MM-dd');
+
+          if (target.startDate < minTargetStart) {
+            const preview = computeScheduleConflictPreview(
+              simulatedTasks,
+              pred.id,
+              pred.startDate,
+              pred.dueDate
+            );
+            set({
+              scheduleConflictPreview: {
+                ...preview,
+                pendingDependency: { taskId, predecessorId },
+              },
+            });
+            return {
+              ok: true,
+              message: 'Đã mở hộp thoại Xem trước Tác động Lịch trình trước khi lưu phụ thuộc.',
+            };
+          }
+
+          const nextPreds = [...target.predecessorIds, predecessorId];
+          const saved = await tasksApi.update(taskId, {
+            predecessorIds: nextPreds,
+            updatedAt: DEMO_TODAY,
+          });
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === taskId ? saved : t)),
+            tasksApiError: null,
+          }));
+          get().addToast({
+            title: 'Đã tạo phụ thuộc Finish-to-Start',
+            description: `[${target.code}] sẽ thực hiện sau [${pred.code}].`,
+            type: 'success',
+          });
+          return { ok: true, message: 'Đã thêm phụ thuộc thành công.' };
+        });
+      },
+
+      removeTaskDependencyApi: async (taskId, predecessorId) => {
+        return enqueueEntityMutation(`task:${taskId}`, async () => {
+          const state = get();
+          const target = state.tasks.find((t) => t.id === taskId);
+          if (!target) return;
+          const nextPreds = target.predecessorIds.filter((id) => id !== predecessorId);
+          const saved = await tasksApi.update(taskId, {
+            predecessorIds: nextPreds,
+            updatedAt: DEMO_TODAY,
+          });
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => (t.id === taskId ? saved : t)),
+            tasksApiError: null,
+          }));
+          get().addToast({
+            title: 'Đã gỡ bỏ quan hệ phụ thuộc',
+            type: 'info',
+          });
+        });
+      },
+
+      proposeTaskScheduleChangeApi: async (taskId, newStartDate, newDueDate) => {
+        const state = get();
+        const preview = computeScheduleConflictPreview(
+          state.tasks,
+          taskId,
+          newStartDate,
+          newDueDate
+        );
+        const hasDependentsImpact = preview.changes.length > 1;
+        const hasPredecessorViolation = Boolean(preview.hasPredecessorViolation);
+
+        if (hasDependentsImpact || hasPredecessorViolation) {
+          set({ scheduleConflictPreview: preview });
+          return { hasDependentsImpact, hasPredecessorViolation, preview };
+        }
+
+        await get().commitDirectScheduleChangeApi(taskId, newStartDate, newDueDate);
+        return { hasDependentsImpact: false, hasPredecessorViolation: false, preview };
       },
 
       addTaskDependency: (taskId, predecessorId) => {

@@ -53,7 +53,8 @@ export const DashboardPage: React.FC = () => {
     setRolePerspective,
     currentUserId,
     setSelectedTaskId,
-    updateTask,
+    updateTaskApi,
+    addToast,
   } = useAppStore();
 
   const [dashboardScope, setDashboardScope] = useState<'project' | 'portfolio'>(
@@ -575,7 +576,15 @@ export const DashboardPage: React.FC = () => {
                       disabled={!isManager && t.assigneeId !== currentUserId}
                       value={t.status}
                       onChange={(e) =>
-                        updateTask(t.id, { status: e.target.value as TaskStatus })
+                        void updateTaskApi(t.id, { status: e.target.value as TaskStatus }).catch(
+                          (err) =>
+                            addToast({
+                              title: 'Cập nhật trạng thái thất bại',
+                              description:
+                                err instanceof Error ? err.message : 'Không thể cập nhật.',
+                              type: 'error',
+                            })
+                        )
                       }
                       className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
                         TASK_STATUS_CONFIG[t.status].badgeClass
@@ -926,9 +935,16 @@ export const DashboardPage: React.FC = () => {
                         aria-label={`Đổi trạng thái ${task.title}`}
                         value={task.status}
                         onChange={(e) =>
-                          updateTask(task.id, {
+                          void updateTaskApi(task.id, {
                             status: e.target.value as TaskStatus,
-                          })
+                          }).catch((err) =>
+                            addToast({
+                              title: 'Cập nhật trạng thái thất bại',
+                              description:
+                                err instanceof Error ? err.message : 'Không thể cập nhật.',
+                              type: 'error',
+                            })
+                          )
                         }
                         className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer ${
                           TASK_STATUS_CONFIG[task.status].badgeClass

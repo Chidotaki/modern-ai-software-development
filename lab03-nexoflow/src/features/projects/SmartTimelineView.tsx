@@ -69,12 +69,13 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
   const {
     users,
     setSelectedTaskId,
-    proposeTaskScheduleChange,
-    addTaskDependency,
+    proposeTaskScheduleChangeApi,
+    addTaskDependencyApi,
     undoStack,
     redoStack,
-    undoScheduleChange,
-    redoScheduleChange,
+    undoScheduleChangeApi,
+    redoScheduleChangeApi,
+    addToast,
   } = useAppStore();
 
   const [scale, setScale] = useState<TimelineScale>('day');
@@ -402,10 +403,16 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
           dragState.previewStart !== dragState.originalStart ||
           dragState.previewDue !== dragState.originalDue
         ) {
-          proposeTaskScheduleChange(
+          void proposeTaskScheduleChangeApi(
             dragState.taskId,
             dragState.previewStart,
             dragState.previewDue
+          ).catch((err) =>
+            addToast({
+              title: 'Cập nhật lịch trình thất bại',
+              description: err instanceof Error ? err.message : 'Không thể lưu lịch.',
+              type: 'error',
+            })
           );
         }
       } else {
@@ -420,7 +427,7 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', handleMouseUp);
     };
-  }, [dragState, dayWidth, proposeTaskScheduleChange]);
+  }, [dragState, dayWidth, proposeTaskScheduleChangeApi, addToast]);
 
   const startBarInteraction = (
     e: React.MouseEvent,
@@ -511,7 +518,13 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
       'yyyy-MM-dd'
     );
     const newDue = rawDue >= newStart ? rawDue : newStart;
-    proposeTaskScheduleChange(focusedTask.id, newStart, newDue);
+    void proposeTaskScheduleChangeApi(focusedTask.id, newStart, newDue).catch((err) =>
+      addToast({
+        title: 'Cập nhật lịch trình thất bại',
+        description: err instanceof Error ? err.message : 'Không thể lưu lịch.',
+        type: 'error',
+      })
+    );
   };
 
   return (
@@ -692,7 +705,15 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
             <button
               type="button"
               disabled={undoStack.length === 0}
-              onClick={undoScheduleChange}
+              onClick={() =>
+                void undoScheduleChangeApi().catch((err) =>
+                  addToast({
+                    title: 'Hoàn tác thất bại',
+                    description: err instanceof Error ? err.message : 'Không thể hoàn tác.',
+                    type: 'error',
+                  })
+                )
+              }
               className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1 border-r border-slate-200"
               title={
                 undoStack.length > 0
@@ -711,7 +732,15 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
             <button
               type="button"
               disabled={redoStack.length === 0}
-              onClick={redoScheduleChange}
+              onClick={() =>
+                void redoScheduleChangeApi().catch((err) =>
+                  addToast({
+                    title: 'Làm lại thất bại',
+                    description: err instanceof Error ? err.message : 'Không thể làm lại.',
+                    type: 'error',
+                  })
+                )
+              }
               className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
               title="Làm lại thao tác lịch trình"
             >
@@ -1313,7 +1342,13 @@ export const SmartTimelineView: React.FC<SmartTimelineViewProps> = ({
                   onChange={(e) => {
                     const predId = e.target.value;
                     if (!predId) return;
-                    addTaskDependency(focusedTask.id, predId);
+                    void addTaskDependencyApi(focusedTask.id, predId).catch((err) =>
+                      addToast({
+                        title: 'Thêm phụ thuộc thất bại',
+                        description: err instanceof Error ? err.message : 'Không thể lưu phụ thuộc.',
+                        type: 'error',
+                      })
+                    );
                     setQuickDepPredecessorId('');
                   }}
                   className="text-xs text-slate-700 bg-transparent focus:outline-none max-w-[180px]"

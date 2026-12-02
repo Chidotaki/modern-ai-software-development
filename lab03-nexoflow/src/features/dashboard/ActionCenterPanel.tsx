@@ -67,12 +67,13 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
     setSelectedProjectId,
     setActiveProjectView,
     setSelectedTaskId,
-    updateTask,
-    applyActionRescheduleResolution,
-    applyActionReassignResolution,
-    undoScheduleChange,
-    redoScheduleChange,
-    resetDemoData,
+    updateTaskApi,
+    applyActionRescheduleResolutionApi,
+    applyActionReassignResolutionApi,
+    undoScheduleChangeApi,
+    redoScheduleChangeApi,
+    resetDemoDataApi,
+    addToast,
   } = useAppStore();
 
   const isManager = rolePerspective === 'manager';
@@ -365,24 +366,60 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
     );
   }, [isManager, users, projects, tasks, targetTask, proposedAssigneeId]);
 
-  const handleConfirmReschedule = () => {
+  const handleConfirmReschedule = async () => {
     if (!targetTask || !reschedulePreview) return;
-    applyActionRescheduleResolution(
-      targetTask.id,
-      reschedulePreview.effectiveStartDate,
-      reschedulePreview.effectiveDueDate,
-      {
-        unblockTargetTask,
-        updateProjectEndDate: true,
-      }
-    );
-    setSelectedIssueId(null);
+    try {
+      await applyActionRescheduleResolutionApi(
+        targetTask.id,
+        reschedulePreview.effectiveStartDate,
+        reschedulePreview.effectiveDueDate,
+        {
+          unblockTargetTask,
+          updateProjectEndDate: true,
+        }
+      );
+      setSelectedIssueId(null);
+    } catch (err) {
+      addToast({
+        title: 'Áp dụng giải pháp lịch trình thất bại',
+        description: err instanceof Error ? err.message : 'Không thể lưu lịch trình.',
+        type: 'error',
+      });
+    }
   };
 
-  const handleConfirmReassign = () => {
+  const handleConfirmReassign = async () => {
     if (!targetTask || !proposedAssigneeId) return;
-    applyActionReassignResolution(targetTask.id, proposedAssigneeId);
-    setSelectedIssueId(null);
+    try {
+      await applyActionReassignResolutionApi(targetTask.id, proposedAssigneeId);
+      setSelectedIssueId(null);
+    } catch (err) {
+      addToast({
+        title: 'Điều phối nhân sự thất bại',
+        description: err instanceof Error ? err.message : 'Không thể lưu phân công.',
+        type: 'error',
+      });
+    }
+  };
+
+  const handleUndo = () => {
+    void undoScheduleChangeApi().catch((err) =>
+      addToast({
+        title: 'Hoàn tác thất bại',
+        description: err instanceof Error ? err.message : 'Không thể hoàn tác trên máy chủ.',
+        type: 'error',
+      })
+    );
+  };
+
+  const handleRedo = () => {
+    void redoScheduleChangeApi().catch((err) =>
+      addToast({
+        title: 'Làm lại thất bại',
+        description: err instanceof Error ? err.message : 'Không thể làm lại trên máy chủ.',
+        type: 'error',
+      })
+    );
   };
 
   const lastUndoItem =
@@ -438,7 +475,7 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
                 type="button"
                 data-testid="action-center-undo-btn"
                 disabled={undoStack.length === 0}
-                onClick={undoScheduleChange}
+                onClick={handleUndo}
                 title={
                   lastUndoItem
                     ? `Hoàn tác: ${lastUndoItem.description}`
@@ -458,7 +495,7 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
                 type="button"
                 data-testid="action-center-redo-btn"
                 disabled={redoStack.length === 0}
-                onClick={redoScheduleChange}
+                onClick={handleRedo}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer border ${
                   redoStack.length > 0
                     ? 'bg-white/15 text-white border-white/25 hover:bg-white/25'
@@ -474,7 +511,13 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
                 data-testid="action-center-reset-btn"
                 onClick={() => {
                   setSelectedIssueId(null);
-                  resetDemoData();
+                  void resetDemoDataApi().catch((err) =>
+                    addToast({
+                      title: 'Khôi phục dữ liệu thất bại',
+                      description: err instanceof Error ? err.message : 'Không thể khôi phục.',
+                      type: 'error',
+                    })
+                  );
                 }}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-indigo-100 border border-white/15 text-xs font-medium cursor-pointer"
               >
@@ -527,7 +570,7 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
             </div>
             <button
               type="button"
-              onClick={undoScheduleChange}
+              onClick={handleUndo}
               className="px-2.5 py-0.5 rounded-lg bg-white text-slate-900 font-bold text-[11px] hover:bg-emerald-50 cursor-pointer"
             >
               ↶ Hoàn tác ngay
@@ -863,9 +906,16 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
                                 data-testid={`member-status-select-${issue.taskId}`}
                                 value={liveTask.status}
                                 onChange={(e) =>
-                                  updateTask(liveTask.id, {
+                                  void updateTaskApi(liveTask.id, {
                                     status: e.target.value as TaskStatus,
-                                  })
+                                  }).catch((err) =>
+                                    addToast({
+                                      title: 'Cập nhật trạng thái thất bại',
+                                      description:
+                                        err instanceof Error ? err.message : 'Không thể cập nhật.',
+                                      type: 'error',
+                                    })
+                                  )
                                 }
                                 className="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-800 font-semibold text-[11px] cursor-pointer"
                               >
@@ -888,12 +938,19 @@ export const ActionCenterPanel: React.FC<ActionCenterPanelProps> = ({
                                 type="button"
                                 data-testid={`member-report-blocked-${issue.taskId}`}
                                 onClick={() =>
-                                  updateTask(liveTask.id, {
+                                  void updateTaskApi(liveTask.id, {
                                     status:
                                       liveTask.status === 'blocked'
                                         ? 'in_progress'
                                         : 'blocked',
-                                  })
+                                  }).catch((err) =>
+                                    addToast({
+                                      title: 'Cập nhật trạng thái thất bại',
+                                      description:
+                                        err instanceof Error ? err.message : 'Không thể cập nhật.',
+                                      type: 'error',
+                                    })
+                                  )
                                 }
                                 className={`px-2 py-1 rounded-lg font-bold inline-flex items-center gap-1 cursor-pointer border ${
                                   liveTask.status === 'blocked'

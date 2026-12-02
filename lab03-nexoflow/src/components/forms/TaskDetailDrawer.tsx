@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   Calendar,
@@ -33,12 +33,14 @@ export const TaskDetailDrawer: React.FC = () => {
     tasks,
     projects,
     users,
-    updateTask,
-    deleteTask,
-    quickAddTask,
-    addTaskDependency,
-    removeTaskDependency,
-    addCommentToTask,
+    updateTaskApi,
+    deleteTaskApi,
+    quickAddTaskApi,
+    addTaskDependencyApi,
+    removeTaskDependencyApi,
+    addCommentToTaskApi,
+    proposeTaskScheduleChangeApi,
+    addToast,
   } = useAppStore();
 
   const [depSearch, setDepSearch] = useState('');
@@ -46,11 +48,76 @@ export const TaskDetailDrawer: React.FC = () => {
   const [commentText, setCommentText] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [depError, setDepError] = useState('');
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftDescription, setDraftDescription] = useState('');
+  const [draftHours, setDraftHours] = useState<number>(0);
+  const [draftError, setDraftError] = useState('');
+  const [submittingSubtask, setSubmittingSubtask] = useState(false);
+  const [submittingComment, setSubmittingComment] = useState(false);
+  const [deletingTask, setDeletingTask] = useState(false);
 
-  if (!selectedTaskId) return null;
+  const task = selectedTaskId ? tasks.find((t) => t.id === selectedTaskId) : undefined;
 
-  const task = tasks.find((t) => t.id === selectedTaskId);
-  if (!task) return null;
+  useEffect(() => {
+    if (task) {
+      setDraftTitle(task.title);
+      setDraftDescription(task.description);
+      setDraftHours(task.estimatedHours);
+      setDraftError('');
+      setConfirmDelete(false);
+    }
+  }, [task?.id, task?.title, task?.description, task?.estimatedHours]);
+
+  if (!selectedTaskId || !task) return null;
+
+  const safeUpdateTask = async (
+    targetId: string,
+    updates: Parameters<typeof updateTaskApi>[1]
+  ) => {
+    try {
+      setDraftError('');
+      await updateTaskApi(targetId, updates);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể cập nhật công việc.';
+      setDraftError(msg);
+      addToast({ title: 'Cập nhật thất bại', description: msg, type: 'error' });
+    }
+  };
+
+  const commitDraftsIfChanged = async (): Promise<boolean> => {
+    const trimmedTitle = draftTitle.trim();
+    if (!trimmedTitle) {
+      setDraftError('Tên công việc không được để trống.');
+      return false;
+    }
+    const patch: Parameters<typeof updateTaskApi>[1] = {};
+    if (trimmedTitle !== task.title) patch.title = trimmedTitle;
+    if (draftDescription.trim() !== task.description) {
+      patch.description = draftDescription.trim();
+    }
+    if (!task.isMilestone && draftHours !== task.estimatedHours) {
+      patch.estimatedHours = Math.max(0, Number(draftHours) || 0);
+    }
+    if (Object.keys(patch).length === 0) return true;
+
+    try {
+      setDraftError('');
+      await updateTaskApi(task.id, patch);
+      return true;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể lưu thay đổi công việc.';
+      setDraftError(msg);
+      addToast({ title: 'Lưu thay đổi thất bại', description: msg, type: 'error' });
+      return false;
+    }
+  };
+
+  const handleCloseOrSwitch = async (nextTaskId: string | null) => {
+    const ok = await commitDraftsIfChanged();
+    if (ok) {
+      setSelectedTaskId(nextTaskId);
+    }
+  };
 
   const project = projects.find((p) => p.id === task.projectId);
   const projectTasks = tasks.filter((t) => t.projectId === task.projectId);
@@ -84,37 +151,61 @@ export const TaskDetailDrawer: React.FC = () => {
     task.isMilestone
   );
 
-  const handleAddSubtask = (e: React.FormEvent) => {
+  const handleAddSubtask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSubtaskTitle.trim()) return;
-    quickAddTask({
-      projectId: task.projectId,
-      phaseId: task.phaseId,
-      parentId: task.id,
-      title: newSubtaskTitle.trim(),
-      assigneeId: task.assigneeId,
-      startDate: task.startDate,
-      dueDate: task.dueDate,
-      estimatedHours: 8,
-      priority: task.priority,
-    });
-    setNewSubtaskTitle('');
+    if (submittingSubtask || !newSubtaskTitle.trim()) return;
+    setSubmittingSubtask(true);
+    try {
+      await quickAddTaskApi({
+        projectId: task.projectId,
+        phaseId: task.phaseId,
+        parentId: task.id,
+        title: newSubtaskTitle.trim(),
+        assigneeId: task.assigneeId,
+        startDate: task.startDate,
+        dueDate: task.dueDate,
+        estimatedHours: 8,
+        priority: task.priority,
+      });
+      setNewSubtaskTitle('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể tạo công việc con.';
+      setDraftError(msg);
+      addToast({ title: 'Thêm công việc con thất bại', description: msg, type: 'error' });
+    } finally {
+      setSubmittingSubtask(false);
+    }
   };
 
-  const handleAddComment = (e: React.FormEvent) => {
+  const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!commentText.trim()) return;
-    addCommentToTask(task.id, commentText.trim());
-    setCommentText('');
+    if (submittingComment || !commentText.trim()) return;
+    setSubmittingComment(true);
+    try {
+      await addCommentToTaskApi(task.id, commentText.trim());
+      setCommentText('');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể gửi bình luận.';
+      setDraftError(msg);
+      addToast({ title: 'Gửi bình luận thất bại', description: msg, type: 'error' });
+    } finally {
+      setSubmittingComment(false);
+    }
   };
 
-  const handleSelectPredecessor = (predId: string) => {
+  const handleSelectPredecessor = async (predId: string) => {
     setDepError('');
-    const res = addTaskDependency(task.id, predId);
-    if (!res.ok) {
-      setDepError(res.message);
-    } else {
-      setDepSearch('');
+    try {
+      const res = await addTaskDependencyApi(task.id, predId);
+      if (!res.ok) {
+        setDepError(res.message);
+      } else {
+        setDepSearch('');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Không thể thêm phụ thuộc.';
+      setDepError(msg);
+      addToast({ title: 'Thêm phụ thuộc thất bại', description: msg, type: 'error' });
     }
   };
 
@@ -122,7 +213,7 @@ export const TaskDetailDrawer: React.FC = () => {
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px] no-print">
       <div
         className="fixed inset-0"
-        onClick={() => setSelectedTaskId(null)}
+        onClick={() => void handleCloseOrSwitch(null)}
         aria-hidden="true"
       />
       <div className="relative z-10 w-full max-w-xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden animate-in slide-in-from-right duration-200">
@@ -159,12 +250,30 @@ export const TaskDetailDrawer: React.FC = () => {
               <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 px-2 py-1 rounded-lg">
                 <span className="text-[11px] text-rose-700 font-medium">Xóa?</span>
                 <button
-                  onClick={() => deleteTask(task.id)}
-                  className="text-[11px] font-bold text-rose-700 hover:underline px-1"
+                  disabled={deletingTask}
+                  onClick={async () => {
+                    setDeletingTask(true);
+                    try {
+                      await deleteTaskApi(task.id);
+                    } catch (err) {
+                      const msg =
+                        err instanceof Error ? err.message : 'Không thể xóa công việc.';
+                      setDraftError(msg);
+                      addToast({
+                        title: 'Xóa công việc thất bại',
+                        description: msg,
+                        type: 'error',
+                      });
+                    } finally {
+                      setDeletingTask(false);
+                    }
+                  }}
+                  className="text-[11px] font-bold text-rose-700 hover:underline px-1 disabled:opacity-50"
                 >
-                  Xác nhận
+                  {deletingTask ? 'Đang xóa...' : 'Xác nhận'}
                 </button>
                 <button
+                  disabled={deletingTask}
                   onClick={() => setConfirmDelete(false)}
                   className="text-[11px] text-slate-500 px-1"
                 >
@@ -173,7 +282,7 @@ export const TaskDetailDrawer: React.FC = () => {
               </div>
             )}
             <button
-              onClick={() => setSelectedTaskId(null)}
+              onClick={() => void handleCloseOrSwitch(null)}
               className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
               aria-label="Đóng chi tiết"
             >
@@ -184,12 +293,22 @@ export const TaskDetailDrawer: React.FC = () => {
 
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
+          {draftError && (
+            <div
+              role="alert"
+              className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700 flex items-center gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{draftError}</span>
+            </div>
+          )}
+
           {/* Parent task link if subtask */}
           {parentTask && (
             <div className="flex items-center gap-2 text-xs bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
               <span className="text-slate-500">Thuộc công việc cha:</span>
               <button
-                onClick={() => setSelectedTaskId(parentTask.id)}
+                onClick={() => void handleCloseOrSwitch(parentTask.id)}
                 className="font-semibold text-indigo-600 hover:underline truncate"
               >
                 [{parentTask.code}] {parentTask.title}
@@ -197,12 +316,22 @@ export const TaskDetailDrawer: React.FC = () => {
             </div>
           )}
 
-          {/* Task Title */}
+          {/* Task Title (draft saved on blur / Enter) */}
           <div>
             <input
               type="text"
-              value={task.title}
-              onChange={(e) => updateTask(task.id, { title: e.target.value })}
+              aria-label="Tiêu đề công việc"
+              value={draftTitle}
+              onChange={(e) => {
+                setDraftTitle(e.target.value);
+                if (draftError) setDraftError('');
+              }}
+              onBlur={() => void commitDraftsIfChanged()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.currentTarget.blur();
+                }
+              }}
               className="w-full text-base font-bold text-slate-900 border-0 border-b border-transparent hover:border-slate-200 focus:border-indigo-600 focus:outline-none pb-1 transition-colors"
             />
           </div>
@@ -216,7 +345,7 @@ export const TaskDetailDrawer: React.FC = () => {
               <select
                 value={task.status}
                 onChange={(e) =>
-                  updateTask(task.id, { status: e.target.value as TaskStatus })
+                  void safeUpdateTask(task.id, { status: e.target.value as TaskStatus })
                 }
                 className="w-full px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-indigo-600"
               >
@@ -235,7 +364,7 @@ export const TaskDetailDrawer: React.FC = () => {
               <select
                 value={task.assigneeId || ''}
                 onChange={(e) =>
-                  updateTask(task.id, {
+                  void safeUpdateTask(task.id, {
                     assigneeId: e.target.value ? e.target.value : null,
                   })
                 }
@@ -261,9 +390,11 @@ export const TaskDetailDrawer: React.FC = () => {
                   const newStart = e.target.value;
                   if (!newStart) return;
                   const newDue = newStart > task.dueDate ? newStart : task.dueDate;
-                  useAppStore
-                    .getState()
-                    .proposeTaskScheduleChange(task.id, newStart, newDue);
+                  void proposeTaskScheduleChangeApi(task.id, newStart, newDue).catch((err) => {
+                    const msg = err instanceof Error ? err.message : 'Không thể cập nhật ngày.';
+                    setDraftError(msg);
+                    addToast({ title: 'Cập nhật lịch thất bại', description: msg, type: 'error' });
+                  });
                 }}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-indigo-600"
               />
@@ -280,9 +411,11 @@ export const TaskDetailDrawer: React.FC = () => {
                   const newDue = e.target.value;
                   if (!newDue) return;
                   const newStart = newDue < task.startDate ? newDue : task.startDate;
-                  useAppStore
-                    .getState()
-                    .proposeTaskScheduleChange(task.id, newStart, newDue);
+                  void proposeTaskScheduleChangeApi(task.id, newStart, newDue).catch((err) => {
+                    const msg = err instanceof Error ? err.message : 'Không thể cập nhật ngày.';
+                    setDraftError(msg);
+                    addToast({ title: 'Cập nhật lịch thất bại', description: msg, type: 'error' });
+                  });
                 }}
                 className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white focus:outline-none focus:border-indigo-600"
               />
@@ -317,7 +450,7 @@ export const TaskDetailDrawer: React.FC = () => {
                 <select
                   value={task.priority}
                   onChange={(e) =>
-                    updateTask(task.id, { priority: e.target.value as TaskPriority })
+                    void safeUpdateTask(task.id, { priority: e.target.value as TaskPriority })
                   }
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
                 >
@@ -339,12 +472,11 @@ export const TaskDetailDrawer: React.FC = () => {
                     min={0}
                     max={500}
                     disabled={task.isMilestone}
-                    value={task.estimatedHours}
+                    value={draftHours}
                     onChange={(e) =>
-                      updateTask(task.id, {
-                        estimatedHours: Math.max(0, Number(e.target.value) || 0),
-                      })
+                      setDraftHours(Math.max(0, Number(e.target.value) || 0))
                     }
+                    onBlur={() => void commitDraftsIfChanged()}
                     className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
                   />
                   <Clock className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-2" />
@@ -355,7 +487,7 @@ export const TaskDetailDrawer: React.FC = () => {
                 <label className="block text-xs text-slate-600 mb-1">Giai đoạn</label>
                 <select
                   value={task.phaseId}
-                  onChange={(e) => updateTask(task.id, { phaseId: e.target.value })}
+                  onChange={(e) => void safeUpdateTask(task.id, { phaseId: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
                 >
                   {project?.phases.map((ph) => (
@@ -381,7 +513,7 @@ export const TaskDetailDrawer: React.FC = () => {
                 value={task.progress}
                 onChange={(e) => {
                   const val = Number(e.target.value);
-                  updateTask(task.id, {
+                  void safeUpdateTask(task.id, {
                     progress: val,
                     status: val === 100 ? 'completed' : task.status === 'completed' ? 'in_progress' : task.status,
                   });
@@ -394,7 +526,7 @@ export const TaskDetailDrawer: React.FC = () => {
                     type="checkbox"
                     checked={Boolean(task.isMilestone)}
                     onChange={(e) =>
-                      updateTask(task.id, {
+                      void safeUpdateTask(task.id, {
                         isMilestone: e.target.checked,
                         estimatedHours: e.target.checked ? 0 : task.estimatedHours || 8,
                         dueDate: e.target.checked ? task.startDate : task.dueDate,
@@ -407,15 +539,16 @@ export const TaskDetailDrawer: React.FC = () => {
               </div>
             </div>
 
-            {/* Description */}
+            {/* Description (draft saved on blur) */}
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Mô tả chi tiết & Tiêu chí nghiệm thu
               </label>
               <textarea
                 rows={3}
-                value={task.description}
-                onChange={(e) => updateTask(task.id, { description: e.target.value })}
+                value={draftDescription}
+                onChange={(e) => setDraftDescription(e.target.value)}
+                onBlur={() => void commitDraftsIfChanged()}
                 placeholder="Nhập ghi chú, tài liệu đính kèm hoặc yêu cầu đầu ra..."
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-indigo-600 leading-relaxed"
               />
@@ -470,7 +603,18 @@ export const TaskDetailDrawer: React.FC = () => {
                         </p>
                       </div>
                       <button
-                        onClick={() => removeTaskDependency(task.id, pred.id)}
+                        onClick={() =>
+                          void removeTaskDependencyApi(task.id, pred.id).catch((err) => {
+                            const msg =
+                              err instanceof Error ? err.message : 'Không thể gỡ phụ thuộc.';
+                            setDepError(msg);
+                            addToast({
+                              title: 'Gỡ phụ thuộc thất bại',
+                              description: msg,
+                              type: 'error',
+                            });
+                          })
+                        }
                         className="p-1 text-slate-400 hover:text-rose-600 rounded"
                         title="Gỡ phụ thuộc"
                       >
@@ -584,7 +728,7 @@ export const TaskDetailDrawer: React.FC = () => {
                           type="checkbox"
                           checked={st.status === 'completed'}
                           onChange={(e) =>
-                            updateTask(st.id, {
+                            void safeUpdateTask(st.id, {
                               status: e.target.checked ? 'completed' : 'in_progress',
                               progress: e.target.checked ? 100 : 50,
                             })
@@ -592,7 +736,7 @@ export const TaskDetailDrawer: React.FC = () => {
                           className="rounded border-slate-300 text-indigo-600"
                         />
                         <button
-                          onClick={() => setSelectedTaskId(st.id)}
+                          onClick={() => void handleCloseOrSwitch(st.id)}
                           className={`truncate text-left font-medium hover:text-indigo-600 ${
                             st.status === 'completed'
                               ? 'line-through text-slate-400'

@@ -53,16 +53,17 @@ export const ProjectBoardView: React.FC<ProjectBoardViewProps> = ({ tasks }) => 
     if (!task || task.status === targetStatus) return;
 
     try {
-      await updateTaskApi(taskId, {
+      const updated = await updateTaskApi(taskId, {
         status: targetStatus,
-        progress: targetStatus === 'completed' ? 100 : task.progress,
       });
 
-      addToast({
-        title: `Đã chuyển sang "${TASK_STATUS_CONFIG[targetStatus].label}"`,
-        description: `[${task.code}] ${task.title}`,
-        type: 'success',
-      });
+      if (updated) {
+        addToast({
+          title: `Đã chuyển sang "${TASK_STATUS_CONFIG[targetStatus].label}"`,
+          description: `[${task.code}] ${task.title}`,
+          type: 'success',
+        });
+      }
     } catch (err) {
       addToast({
         title: 'Cập nhật trạng thái thất bại',

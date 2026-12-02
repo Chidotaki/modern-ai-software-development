@@ -73,17 +73,19 @@ export const WorkloadPage: React.FC = () => {
     if (!task) return;
 
     try {
-      await updateTaskApi(taskId, {
+      const updated = await updateTaskApi(taskId, {
         assigneeId: newAssigneeId || null,
       });
 
-      addToast({
-        title: 'Đã điều phối lại nhân sự phụ trách',
-        description: `Công việc [${task.code}] "${task.title}" (${task.estimatedHours}h) đã chuyển sang ${
-          newUser ? newUser.name : 'Chưa phân công'
-        }.`,
-        type: 'success',
-      });
+      if (updated) {
+        addToast({
+          title: 'Đã điều phối lại nhân sự phụ trách',
+          description: `Công việc [${task.code}] "${task.title}" (${task.estimatedHours}h) đã chuyển sang ${
+            newUser ? newUser.name : 'Chưa phân công'
+          }.`,
+          type: 'success',
+        });
+      }
     } catch (err) {
       addToast({
         title: 'Điều phối nhân sự thất bại',

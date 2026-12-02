@@ -1,0 +1,64 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model AppMeta {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model Project {
+  id          String   @id
+  code        String
+  name        String
+  description String   @default("")
+  industry    String   @default("Tổng hợp")
+  templateId  String   @default("tpl-blank")
+  status      String   @default("active")
+  health      String   @default("on_track")
+  startDate   String
+  endDate     String
+  managerId   String
+  memberIds   String
+  color       String
+  phases      String
+  createdAt   String
+  updatedAt   DateTime @updatedAt
+  tasks       Task[]
+}
+
+model Task {
+  id             String   @id
+  code           String
+  projectId      String
+  phaseId        String
+  parentId       String?
+  title          String
+  description    String   @default("")
+  status         String   @default("todo")
+  priority       String   @default("medium")
+  assigneeId     String?
+  startDate      String
+  dueDate        String
+  estimatedHours Float    @default(0)
+  progress       Int      @default(0)
+  isMilestone    Boolean  @default(false)
+  predecessorIds String   @default("[]")
+  comments       String   @default("[]")
+  tags           String   @default("[]")
+  updatedAt      String
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent   Task?   @relation("TaskHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks Task[]  @relation("TaskHierarchy")
+
+  @@unique([projectId, code])
+  @@index([projectId])
+  @@index([parentId])
+}

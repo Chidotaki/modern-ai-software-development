@@ -1,0 +1,202 @@
+{
+  "nextTaskNumber": 6,
+  "members": [
+    {
+      "id": "m1",
+      "name": "Maya Lin",
+      "role": "Product Lead",
+      "color": "#6366f1"
+    },
+    {
+      "id": "m2",
+      "name": "Alex Rivera",
+      "role": "Frontend Eng",
+      "color": "#0ea5e9"
+    },
+    {
+      "id": "m3",
+      "name": "Samir Patel",
+      "role": "Backend Eng",
+      "color": "#10b981"
+    },
+    {
+      "id": "m4",
+      "name": "Chloe Kim",
+      "role": "Designer",
+      "color": "#f43f5e"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "TSK-1",
+      "title": "Design sprint planning & Q4 roadmap",
+      "description": "Align on core deliverables for the upcoming release and finalize milestone dates.",
+      "status": "done",
+      "priority": "high",
+      "assigneeId": "m1",
+      "tags": [
+        "planning",
+        "roadmap"
+      ],
+      "dueDate": "2026-11-29",
+      "subtasks": [
+        {
+          "id": "st-1",
+          "title": "Draft milestone timeline",
+          "done": true
+        },
+        {
+          "id": "st-2",
+          "title": "Review scope with engineering",
+          "done": true
+        }
+      ],
+      "comments": [
+        {
+          "id": "c-1",
+          "authorId": "m2",
+          "text": "Looks solid! Frontend estimates are updated.",
+          "createdAt": "2026-11-30T07:20:12.478Z"
+        }
+      ],
+      "order": 0,
+      "createdAt": "2026-11-30T07:20:12.478Z",
+      "updatedAt": "2026-11-30T07:20:12.478Z"
+    },
+    {
+      "id": "TSK-2",
+      "title": "Implement role-based permissions API",
+      "description": "Add middleware checks for admin, editor, and viewer roles across board endpoints.",
+      "status": "in_progress",
+      "priority": "urgent",
+      "assigneeId": "m3",
+      "tags": [
+        "backend",
+        "security"
+      ],
+      "dueDate": "2026-12-02",
+      "subtasks": [
+        {
+          "id": "st-3",
+          "title": "Define role matrix",
+          "done": true
+        },
+        {
+          "id": "st-4",
+          "title": "Add route guards",
+          "done": false
+        },
+        {
+          "id": "st-5",
+          "title": "Write integration tests",
+          "done": false
+        }
+      ],
+      "comments": [],
+      "order": 1,
+      "createdAt": "2026-11-30T07:20:12.478Z",
+      "updatedAt": "2026-11-30T07:39:50.589Z"
+    },
+    {
+      "id": "TSK-3",
+      "title": "Refine card drag-and-drop micro-interactions",
+      "description": "Ensure smooth drop indicators and keyboard accessibility for moving cards between columns.",
+      "status": "review",
+      "priority": "medium",
+      "assigneeId": "m2",
+      "tags": [
+        "ui",
+        "accessibility"
+      ],
+      "dueDate": "2026-12-01",
+      "subtasks": [
+        {
+          "id": "st-6",
+          "title": "Add column highlight on dragover",
+          "done": true
+        },
+        {
+          "id": "st-7",
+          "title": "Test keyboard move fallback",
+          "done": true
+        }
+      ],
+      "comments": [],
+      "order": 0,
+      "createdAt": "2026-11-30T07:20:12.478Z",
+      "updatedAt": "2026-11-30T07:20:12.478Z"
+    },
+    {
+      "id": "TSK-4",
+      "title": "Audit mobile responsive breakpoints",
+      "description": "Verify board columns stack or scroll cleanly on 375px and 768px viewports.",
+      "status": "in_progress",
+      "priority": "medium",
+      "assigneeId": "m4",
+      "tags": [
+        "design",
+        "responsive"
+      ],
+      "dueDate": "2026-12-04",
+      "subtasks": [],
+      "comments": [],
+      "order": 0,
+      "createdAt": "2026-11-30T07:20:12.478Z",
+      "updatedAt": "2026-11-30T07:39:39.233Z"
+    },
+    {
+      "id": "TSK-5",
+      "title": "Set up automated nightly database backups",
+      "description": "Configure scheduled snapshots with 14-day retention and Slack alert on failure.",
+      "status": "todo",
+      "priority": "low",
+      "assigneeId": null,
+      "tags": [
+        "infra"
+      ],
+      "dueDate": "2026-12-07",
+      "subtasks": [],
+      "comments": [],
+      "order": 0,
+      "createdAt": "2026-11-30T07:20:12.478Z",
+      "updatedAt": "2026-11-30T07:20:12.478Z"
+    }
+  ],
+  "activities": [
+    {
+      "id": "act-a8c1fef1",
+      "taskId": "TSK-2",
+      "actorId": "m1",
+      "action": "moved TSK-2 to In Progress",
+      "timestamp": "2026-11-30T07:39:50.590Z"
+    },
+    {
+      "id": "act-a6b48f37",
+      "taskId": "TSK-2",
+      "actorId": "m1",
+      "action": "moved TSK-2 to In Review",
+      "timestamp": "2026-11-30T07:39:40.482Z"
+    },
+    {
+      "id": "act-b1e424b6",
+      "taskId": "TSK-4",
+      "actorId": "m1",
+      "action": "moved TSK-4 to In Progress",
+      "timestamp": "2026-11-30T07:39:39.235Z"
+    },
+    {
+      "id": "act-1",
+      "taskId": "TSK-1",
+      "actorId": "m1",
+      "action": "created TSK-1 and marked it Done",
+      "timestamp": "2026-11-30T09:00:00.000Z"
+    },
+    {
+      "id": "act-2",
+      "taskId": "TSK-2",
+      "actorId": "m3",
+      "action": "moved TSK-2 to In Progress",
+      "timestamp": "2026-11-30T07:20:12.478Z"
+    }
+  ]
+}

@@ -2,8 +2,8 @@
 
 ## 1. Product Overview & References
 **NexoFlow – Project and Resource Management Platform** (*"Simple by Default, Powerful When Needed"*).
-- Product docs: [README.md](./README.md), [docs/problem-statement.md](./docs/problem-statement.md), [docs/PRD.md](./docs/PRD.md), [ACTION_CENTER_DESIGN.md](./ACTION_CENTER_DESIGN.md), [docs/notes/us-02-verification.md](./docs/notes/us-02-verification.md).
-- Current scope: **US-01 (Projects)** and **US-02 (Tasks & Subtasks)** are persisted in SQLite via Prisma; **US-03 through US-06** are not yet completed on the backend.
+- Product docs: [README.md](./README.md), [docs/problem-statement.md](./docs/problem-statement.md), [docs/PRD.md](./docs/PRD.md), [ACTION_CENTER_DESIGN.md](./ACTION_CENTER_DESIGN.md), [docs/notes/us-02-verification.md](./docs/notes/us-02-verification.md), [docs/notes/us-03-verification.md](./docs/notes/us-03-verification.md).
+- Current scope: **US-01 (Projects)**, **US-02 (Tasks & Subtasks)**, and **US-03 (Multi-View Execution & Kanban Board)** are implemented and verified against SQLite; **US-04 through US-06** are pending/deferred.
 
 ## 2. Technology Stack
 - **Frontend (root `src/`):** React 18, TypeScript, Vite (`http://localhost:5176`, `strictPort: true`), Tailwind CSS, Zustand (cache & UI state), React Router v6, `@dnd-kit`, Recharts, `date-fns`, `xlsx`, `lucide-react`.
@@ -48,6 +48,7 @@ lab03-nexoflow/
 - Use TypeScript strict mode (`strict: true`) for all backend code; validate all incoming API payloads and `:id` params with **Zod**.
 - Return consistent `{ "error": "message" }` JSON responses with accurate HTTP status codes (`400`, `404`, `409`, `500`).
 - SQLite is authoritative for `Project` and `Task`; never persist `projects` or `tasks` in `localStorage` as a competing store, and never silently treat failed API calls as local successes.
+- Keep business rules centralized in the domain/store layer. UI components must not duplicate or override existing domain transition rules. Display success feedback only after confirmed successful operations.
 - **UI/UX Preservation:** Preserve NexoFlow's Tailwind design system, navigation, animations, Vietnamese business terminology, and existing prototype features.
 
 ## 6. Security Requirements

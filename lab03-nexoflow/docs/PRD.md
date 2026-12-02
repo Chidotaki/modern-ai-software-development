@@ -29,7 +29,7 @@ NexoFlow is a full-stack project and resource management platform evolved increm
 - **Must Have (M) – Course MVP:**
   - **US-01:** Persistent Project Management *(Implemented & verified in Lab 02)*
   - **US-02:** Task & Subtask Management *(Implemented & verified in Lab 03)*
-  - **US-03:** Multi-View Execution & Kanban Board *(Frontend functional; Lab 03 US-03 scope pending)*
+  - **US-03:** Multi-View Execution & Kanban Board *(Implemented & verified in Lab 03)*
   - **US-04:** Smart Timeline & Finish-to-Start Dependencies *(Frontend functional; backend persistence integrated for schedule commits via US-02, dedicated US-04 scope pending)*
   - **US-05:** Portfolio Dashboard, Action Center & Workload *(Frontend functional; Action Center batch commits integrated via US-02, dedicated US-05 scope pending)*
   - **US-06:** Authentication & Project Ownership *(Simulated role switcher; deferred to later lab)*
@@ -68,7 +68,7 @@ As a user, I want to create, update, and delete tasks and multi-level subtasks w
 - **AC-2.1:** Given an active project, when a user adds a task or multi-level subtask via `QuickAddTaskBar`, `ProjectCalendarView`, or `TaskDetailDrawer`, then it is validated by Zod, persisted in SQLite with a unique sequential task code per project (`POST /api/tasks` `201`), and appears across List, Board, Calendar, and Timeline views after reload.
 - **AC-2.2:** Given a parent task with subtasks (including grandchildren), when the parent task is deleted in `TaskDetailDrawer` with confirmation, then `DELETE /api/tasks/:id` recursively removes all descendants and cleans dependent `predecessorIds` references atomically in SQLite before updating the frontend cache.
 
-### US-03: Multi-View Execution & Kanban Board *(Frontend Functional; Backend Planned)*
+### US-03: Multi-View Execution & Kanban Board *(Implemented & Verified in Lab 03)*
 As a user, I want to switch between List, Board, Calendar, and Smart Timeline views and drag tasks across Kanban columns so that I can manage work in the best format.
 
 - **AC-3.1:** Given tasks exist in a project, when switching between List, Board, Calendar, and Smart Timeline, then all views render the same underlying task set and active filters.

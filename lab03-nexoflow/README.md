@@ -39,13 +39,13 @@ NexoFlow là nguyên mẫu Frontend chức năng độ trung thực cao (High-Fi
 
 ## 2. Công nghệ Sử dụng (Tech Stack)
 
-- **Frontend (`src/`):** React 18 + TypeScript + Vite (`http://localhost:5175`, `strictPort: true`), Tailwind CSS, Lucide Icons, React Router v6, Zustand, Recharts, `@dnd-kit`, `date-fns`, SheetJS (`xlsx`).
-- **Backend (`server/` npm workspace):** Node.js + Express + TypeScript (`strict: true`) on `http://localhost:3001`, Zod request validation.
+- **Frontend (`src/`):** React 18 + TypeScript + Vite (`http://localhost:5176`, `strictPort: true`), Tailwind CSS, Lucide Icons, React Router v6, Zustand (cache & UI state), Recharts, `@dnd-kit`, `date-fns`, SheetJS (`xlsx`).
+- **Backend (`server/` npm workspace):** Node.js + Express + TypeScript (`strict: true`) on `http://localhost:3002`, Zod request validation.
 - **Database / ORM:** Prisma + SQLite (`server/prisma/dev.db` for local dev; PostgreSQL migration planned for Lab 09).
-- **Kiến trúc Lưu trữ Lai tạm thời (Lab 02 Hybrid Persistence):**
-  - `Project` (bao gồm `phases`, `memberIds`, `startDate`, `endDate`, `status`, `health`) được lưu trữ chính thức trên **SQLite** thông qua `/api/projects`.
-  - `Task`, `User`, `undoStack`, `redoStack` và các tính năng nguyên mẫu khác tạm giữ trong `localStorage` (`nexoflow-pm-demo-v1`) cho đến các Lab tiếp theo.
-- **Giới hạn Bảo mật:** Xác thực người dùng và phân quyền sở hữu dự án (`US-06`) được hoãn sang Lab sau; bản Lab 02 hiện tại chưa sẵn sàng cho môi trường production.
+- **Kiến trúc Lưu trữ Lai tạm thời (Lab 03 Hybrid Persistence):**
+  - `Project` và `Task` (bao gồm công việc con đa cấp `parentId`, `predecessorIds`, `comments`, `tags`) được lưu trữ chính thức trên **SQLite** thông qua `/api/projects` và `/api/tasks`.
+  - `User`, `undoStack`, `redoStack` và tùy chọn giao diện tạm giữ trong `localStorage` (`nexoflow-pm-demo-v1`).
+- **Giới hạn Bảo mật:** Xác thực người dùng và phân quyền sở hữu dự án (`US-06`) được hoãn sang Lab sau; bản Lab 03 hiện tại chưa sẵn sàng cho môi trường production.
 
 ---
 
@@ -61,10 +61,10 @@ cp .env.example server/.env
 # 3. Khởi tạo/cập nhật cơ sở dữ liệu SQLite qua Prisma migration
 npm run db:migrate
 
-# 4. Nạp 5 dự án mẫu ban đầu vào SQLite (tường minh, idempotent; không tự động re-seed khi xóa hết dự án)
+# 4. Nạp 5 dự án mẫu và 61 công việc mẫu ban đầu vào SQLite (tường minh, theo dõi qua AppMeta; không tự động re-seed khi xóa hết dữ liệu)
 npm run db:seed
 
-# 5. Chạy máy chủ Backend (http://localhost:3001) và Frontend (http://localhost:5175) ở 2 terminal
+# 5. Chạy máy chủ Backend (http://localhost:3002) và Frontend (http://localhost:5176) ở 2 terminal
 npm run dev:server
 npm run dev:client
 
@@ -76,14 +76,14 @@ npm run typecheck
 npm run build
 ```
 
-### API Dự án (`US-01` – `http://localhost:3001`)
+### API Dự án & Công việc (`US-01` & `US-02` – `http://localhost:3002`)
 - `GET /api/health` — Kiểm tra trạng thái máy chủ
-- `GET /api/projects` — Lấy danh sách dự án từ SQLite
-- `GET /api/projects/:id` — Lấy chi tiết một dự án
-- `POST /api/projects` — Tạo dự án mới (kiểm tra bằng Zod)
-- `PUT /api/projects/:id` — Cập nhật dự án (kiểm tra bằng Zod)
-- `DELETE /api/projects/:id` — Xóa dự án
-- `POST /api/projects/reset-demo` — Đặt lại tường minh 5 dự án mẫu trong SQLite
+- `GET /api/projects`, `GET /api/projects/:id`, `POST /api/projects` (hỗ trợ tạo nguyên tử kèm `tasks` từ mẫu), `PUT /api/projects/:id`, `DELETE /api/projects/:id`
+- `GET /api/projects/:projectId/tasks` — Lấy danh sách công việc theo dự án
+- `GET /api/tasks` (hỗ trợ `?projectId=...`), `GET /api/tasks/:id`, `POST /api/tasks`, `PUT /api/tasks/:id`, `DELETE /api/tasks/:id` (xóa đệ quy công việc con & dọn `predecessorIds`)
+- `PUT /api/tasks/batch` — Cập nhật nguyên tử nhiều `Task` và `Project` (Smart Scheduling, Action Center, Undo/Redo)
+- `POST /api/tasks/:id/comments` — Thêm bình luận cho công việc
+- `POST /api/projects/reset-demo` — Đặt lại nguyên tử 5 dự án mẫu và 61 công việc mẫu trong SQLite
 
 Mọi lỗi API trả về định dạng JSON thống nhất `{ "error": "message" }` kèm mã HTTP phù hợp (`400`, `404`, `409`, `500`).
 

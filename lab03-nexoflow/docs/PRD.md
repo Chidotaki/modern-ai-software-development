@@ -10,9 +10,9 @@
 
 NexoFlow is a full-stack project and resource management platform evolved incrementally from an existing React + TypeScript + Tailwind + Zustand frontend prototype.
 
-**Temporary Hybrid Architecture (Lab 02):**
-- **Backend-managed (Authoritative in SQLite via Prisma):** `Project` entities (including `phases` and `memberIds`) via `/api/projects`.
-- **Frontend-managed (Prototype `localStorage` until later labs):** `Task`, `User`, `ProjectTemplate`, `undoStack`, `redoStack`, and UI preferences.
+**Temporary Hybrid Architecture (Lab 03 – after US-02):**
+- **Backend-managed (Authoritative in SQLite via Prisma):** `Project` and `Task` entities (including multi-level subtasks `parentId`, `predecessorIds`, `comments`, `tags`, `phases`, and `memberIds`) via `/api/projects` and `/api/tasks`.
+- **Frontend-managed (Prototype `localStorage` until later labs):** `User`, `ProjectTemplate`, `undoStack`, `redoStack`, and UI preferences.
 
 ---
 
@@ -27,12 +27,12 @@ NexoFlow is a full-stack project and resource management platform evolved increm
 ## 3. MoSCoW Prioritization
 
 - **Must Have (M) – Course MVP:**
-  - **US-01:** Persistent Project Management *(Frontend exists; backend integrated in Lab 02)*
-  - **US-02:** Task & Subtask Management *(Frontend functional; backend planned for Lab 03)*
-  - **US-03:** Multi-View Execution & Kanban Board *(Frontend functional; backend planned)*
-  - **US-04:** Smart Timeline & Finish-to-Start Dependencies *(Frontend functional; backend planned)*
-  - **US-05:** Portfolio Dashboard, Action Center & Workload *(Frontend functional; backend planned)*
-  - **US-06:** Authentication & Project Ownership *(Simulated role switcher; backend planned)*
+  - **US-01:** Persistent Project Management *(Implemented & verified in Lab 02)*
+  - **US-02:** Task & Subtask Management *(Implemented & verified in Lab 03)*
+  - **US-03:** Multi-View Execution & Kanban Board *(Frontend functional; Lab 03 US-03 scope pending)*
+  - **US-04:** Smart Timeline & Finish-to-Start Dependencies *(Frontend functional; backend persistence integrated for schedule commits via US-02, dedicated US-04 scope pending)*
+  - **US-05:** Portfolio Dashboard, Action Center & Workload *(Frontend functional; Action Center batch commits integrated via US-02, dedicated US-05 scope pending)*
+  - **US-06:** Authentication & Project Ownership *(Simulated role switcher; deferred to later lab)*
 - **Should Have (S):**
   - Live Reports (`ReportsPage`) with CSV, Excel (`.xlsx`), and Print/PDF export *(existing frontend feature)*.
   - Portfolio Roadmap timeline (`RoadmapPage`) *(existing frontend feature)*.
@@ -62,11 +62,11 @@ As a user, I want to create, view, update, and delete projects backed by a real 
   - **When** the user saves edits (`PUT /api/projects/:id`) or confirms deletion (`DELETE /api/projects/:id`),
   - **Then** SQLite updates first before local state changes, deleting a project removes its dependent local tasks only after backend success, and requesting a nonexistent ID returns HTTP `404` with `{"error": "..."}`.
 
-### US-02: Task & Subtask Management *(Frontend Functional; Backend Planned)*
-As a user, I want to create, update, and delete tasks and subtasks within a project so that work is broken into trackable deliverables.
+### US-02: Task & Subtask Management *(Implemented & Verified in Lab 03)*
+As a user, I want to create, update, and delete tasks and multi-level subtasks within a project so that work is broken into trackable, persistently stored deliverables.
 
-- **AC-2.1:** Given an active project, when a user adds a task via `QuickAddTaskBar`, then it is assigned a unique sequential task code and appears across List, Board, Calendar, and Timeline views.
-- **AC-2.2:** Given a parent task with subtasks, when the parent task is deleted in `TaskDetailDrawer`, then all descendant subtasks are recursively removed and dependent `predecessorIds` references are cleaned up.
+- **AC-2.1:** Given an active project, when a user adds a task or multi-level subtask via `QuickAddTaskBar`, `ProjectCalendarView`, or `TaskDetailDrawer`, then it is validated by Zod, persisted in SQLite with a unique sequential task code per project (`POST /api/tasks` `201`), and appears across List, Board, Calendar, and Timeline views after reload.
+- **AC-2.2:** Given a parent task with subtasks (including grandchildren), when the parent task is deleted in `TaskDetailDrawer` with confirmation, then `DELETE /api/tasks/:id` recursively removes all descendants and cleans dependent `predecessorIds` references atomically in SQLite before updating the frontend cache.
 
 ### US-03: Multi-View Execution & Kanban Board *(Frontend Functional; Backend Planned)*
 As a user, I want to switch between List, Board, Calendar, and Smart Timeline views and drag tasks across Kanban columns so that I can manage work in the best format.
@@ -134,11 +134,12 @@ As a user, I want to register an account, log in, and own my projects so that un
 
 ## 7. Constraints, Assumptions & Limitations
 
-- **Constraints:** Preserve original NexoFlow frontend at root; add Express + TypeScript + Prisma + SQLite + Zod backend under `server/`; frontend on `localhost:5175` (`strictPort: true`), backend on `localhost:3001`.
-- **Assumptions:** Single-user local development environment during Lab 02; `DEMO_TODAY = '2026-11-07'` remains the reference date for demo data calculations.
-- **Limitations (Lab 02):**
-  - No authentication or authorization yet (not production-ready).
-  - Tasks, users, and undo/redo history remain in browser `localStorage` until subsequent labs.
+- **Constraints:** Preserve original NexoFlow frontend at root; Express + TypeScript + Prisma + SQLite + Zod backend under `server/`; Lab 03 frontend on `localhost:5176` (`strictPort: true`), backend on `localhost:3002`; canonical demo dataset contains 5 projects and 61 tasks.
+- **Assumptions:** Single-user local development environment during Lab 03; `DEMO_TODAY = '2026-11-07'` remains the reference date for demo data calculations.
+- **Limitations (Lab 03 after US-02):**
+  - No authentication or authorization yet (`US-06` deferred; not production-ready).
+  - `User` records, `undoStack`/`redoStack`, and UI preferences remain in browser `localStorage`.
+  - Cross-origin `localStorage` between Lab 02 (`5175`) and Lab 03 (`5176`) requires explicit JSON export/import (`src/api/migration.ts`).
 
 ---
 

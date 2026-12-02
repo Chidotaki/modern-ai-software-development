@@ -706,8 +706,8 @@ export const TaskDetailDrawer: React.FC = () => {
             )}
           </div>
 
-          {/* SUBTASKS SECTION */}
-          {!task.parentId && !task.isMilestone && (
+          {/* SUBTASKS SECTION (supports multi-level subtask hierarchies) */}
+          {!task.isMilestone && (
             <div className="space-y-3 pt-2 border-t border-slate-200">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">

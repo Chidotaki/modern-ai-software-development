@@ -212,23 +212,25 @@ interface AppState {
   resetDemoDataApi: () => Promise<void>;
 }
 
-// Monotonic request tokens + per-entity serialized mutation queues to prevent races in SQLite
+// Monotonic request tokens + global FIFO write queue to serialize all single-entity & batch mutations
 let latestProjectsLoadSeq = 0;
 let latestTasksLoadSeq = 0;
 let latestBatchMutationSeq = 0;
 const taskMutationSeq = new Map<string, number>();
-const entityMutationQueues = new Map<string, Promise<unknown>>();
+let globalWriteQueue: Promise<unknown> = Promise.resolve();
 
-function enqueueEntityMutation<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const prev = entityMutationQueues.get(key) ?? Promise.resolve();
-  const next = prev.catch(() => undefined).then(fn);
-  const tracked = next.finally(() => {
-    if (entityMutationQueues.get(key) === tracked) {
-      entityMutationQueues.delete(key);
-    }
-  });
-  entityMutationQueues.set(key, tracked);
+function enqueueEntityMutation<T>(_key: string, fn: () => Promise<T>): Promise<T> {
+  const next = globalWriteQueue.catch(() => undefined).then(fn);
+  globalWriteQueue = next.catch(() => undefined);
   return next;
+}
+
+function invalidateInFlightProjectLoad(): void {
+  latestProjectsLoadSeq++;
+}
+
+function invalidateInFlightTaskLoad(): void {
+  latestTasksLoadSeq++;
 }
 
 function nextTaskSeq(taskId: string): number {
@@ -599,31 +601,35 @@ export const useAppStore = create<AppState>()(
       },
 
       createProjectFromTemplateApi: async (input) => {
-        const { newProject, generatedTasks, template, phases } =
-          buildProjectAndTasksFromTemplate(input);
+        return enqueueEntityMutation('project:create', async () => {
+          const { newProject, generatedTasks, template, phases } =
+            buildProjectAndTasksFromTemplate(input);
 
-        // Atomically persist Project + template-generated Tasks in SQLite FIRST
-        const response = await projectsApi.create(newProject, generatedTasks);
-        const { tasks: persistedTasks, ...createdProject } = response;
-        const finalTasks = Array.isArray(persistedTasks) ? persistedTasks : generatedTasks;
+          // Atomically persist Project + template-generated Tasks in SQLite FIRST
+          const response = await projectsApi.create(newProject, generatedTasks);
+          const { tasks: persistedTasks, ...createdProject } = response;
+          const finalTasks = Array.isArray(persistedTasks) ? persistedTasks : generatedTasks;
 
-        set((prev) => ({
-          projects: [createdProject, ...prev.projects],
-          tasks: [...prev.tasks, ...finalTasks],
-          selectedProjectId: createdProject.id,
-          isCreateProjectModalOpen: false,
-          preselectedTemplateId: null,
-          projectsApiError: null,
-          tasksApiError: null,
-        }));
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          set((prev) => ({
+            projects: [createdProject, ...prev.projects],
+            tasks: [...prev.tasks, ...finalTasks],
+            selectedProjectId: createdProject.id,
+            isCreateProjectModalOpen: false,
+            preselectedTemplateId: null,
+            projectsApiError: null,
+            tasksApiError: null,
+          }));
 
-        get().addToast({
-          title: 'Đã khởi tạo dự án thành công',
-          description: `Dự án "${createdProject.name}" đã được lưu vào cơ sở dữ liệu với ${phases.length} giai đoạn và ${finalTasks.length} công việc.`,
-          type: 'success',
+          get().addToast({
+            title: 'Đã khởi tạo dự án thành công',
+            description: `Dự án "${createdProject.name}" đã được lưu vào cơ sở dữ liệu với ${phases.length} giai đoạn và ${finalTasks.length} công việc.`,
+            type: 'success',
+          });
+
+          return createdProject;
         });
-
-        return createdProject;
       },
 
       updateProject: (projectId, updates) => {
@@ -641,6 +647,7 @@ export const useAppStore = create<AppState>()(
       updateProjectApi: async (projectId, updates) => {
         return enqueueEntityMutation(`project:${projectId}`, async () => {
           const updatedProject = await projectsApi.update(projectId, updates);
+          invalidateInFlightProjectLoad();
           set((state) => ({
             projects: state.projects.map((p) =>
               p.id === projectId ? updatedProject : p
@@ -674,24 +681,28 @@ export const useAppStore = create<AppState>()(
       },
 
       deleteProjectApi: async (projectId) => {
-        // Delete from SQLite FIRST; do not remove local tasks if backend deletion fails
-        await projectsApi.remove(projectId);
-        set((state) => {
-          const remaining = state.projects.filter((p) => p.id !== projectId);
-          return {
-            projects: remaining,
-            tasks: state.tasks.filter((t) => t.projectId !== projectId),
-            selectedProjectId:
-              state.selectedProjectId === projectId
-                ? remaining[0]?.id || ''
-                : state.selectedProjectId,
-            projectsApiError: null,
-          };
-        });
-        get().addToast({
-          title: 'Đã xóa dự án',
-          description: 'Dự án và các công việc liên quan đã được xóa.',
-          type: 'info',
+        return enqueueEntityMutation(`project:${projectId}`, async () => {
+          // Delete from SQLite FIRST; do not remove local tasks if backend deletion fails
+          await projectsApi.remove(projectId);
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          set((state) => {
+            const remaining = state.projects.filter((p) => p.id !== projectId);
+            return {
+              projects: remaining,
+              tasks: state.tasks.filter((t) => t.projectId !== projectId),
+              selectedProjectId:
+                state.selectedProjectId === projectId
+                  ? remaining[0]?.id || ''
+                  : state.selectedProjectId,
+              projectsApiError: null,
+            };
+          });
+          get().addToast({
+            title: 'Đã xóa dự án',
+            description: 'Dự án và các công việc liên quan đã được xóa.',
+            type: 'info',
+          });
         });
       },
 
@@ -762,38 +773,41 @@ export const useAppStore = create<AppState>()(
       },
 
       quickAddTaskApi: async (input) => {
-        const state = get();
-        const { newTask, sequenceNumber, predCheck } = buildQuickAddTask(state, input);
+        return enqueueEntityMutation('task:create', async () => {
+          const state = get();
+          const { newTask, sequenceNumber, predCheck } = buildQuickAddTask(state, input);
 
-        // Persist to SQLite FIRST; never leave partial local task if API fails
-        const created = await tasksApi.create(newTask);
+          // Persist to SQLite FIRST; never leave partial local task if API fails
+          const created = await tasksApi.create(newTask);
+          invalidateInFlightTaskLoad();
 
-        set((prev) => ({
-          tasks: [...prev.tasks, created],
-          projectTaskSeq: {
-            ...prev.projectTaskSeq,
-            [input.projectId]: sequenceNumber,
-          },
-          tasksApiError: null,
-        }));
+          set((prev) => ({
+            tasks: [...prev.tasks, created],
+            projectTaskSeq: {
+              ...prev.projectTaskSeq,
+              [input.projectId]: sequenceNumber,
+            },
+            tasksApiError: null,
+          }));
 
-        if (predCheck.hasPredecessorViolation) {
-          get().addToast({
-            title: 'Đã tự động điều chỉnh lịch theo phụ thuộc (FS)',
-            description: `[${created.code}] được xếp lịch ${formatDateVN(
-              created.startDate
-            )} – ${formatDateVN(created.dueDate)} (${predCheck.reason})`,
-            type: 'warning',
-          });
-        } else {
-          get().addToast({
-            title: 'Đã thêm công việc mới',
-            description: `[${created.code}] ${created.title}`,
-            type: 'success',
-          });
-        }
+          if (predCheck.hasPredecessorViolation) {
+            get().addToast({
+              title: 'Đã tự động điều chỉnh lịch theo phụ thuộc (FS)',
+              description: `[${created.code}] được xếp lịch ${formatDateVN(
+                created.startDate
+              )} – ${formatDateVN(created.dueDate)} (${predCheck.reason})`,
+              type: 'warning',
+            });
+          } else {
+            get().addToast({
+              title: 'Đã thêm công việc mới',
+              description: `[${created.code}] ${created.title}`,
+              type: 'success',
+            });
+          }
 
-        return created;
+          return created;
+        });
       },
 
       updateTask: (taskId, updates) => {
@@ -1048,6 +1062,7 @@ export const useAppStore = create<AppState>()(
           const saved = await tasksApi.update(taskId, apiUpdates);
           if (!isLatestTaskSeq(taskId, seq)) return saved;
 
+          invalidateInFlightTaskLoad();
           set((prev) => ({
             tasks: prev.tasks.map((t) => (t.id === taskId ? saved : t)),
             tasksApiError: null,
@@ -1061,6 +1076,7 @@ export const useAppStore = create<AppState>()(
           // Delete from SQLite FIRST (recursive descendants + predecessor cleanup)
           const res = await tasksApi.remove(taskId);
           const removedIds = new Set(res.deletedIds);
+          invalidateInFlightTaskLoad();
 
           set((state) => {
             const hasPreviewOverlap =
@@ -1913,136 +1929,142 @@ export const useAppStore = create<AppState>()(
       },
 
       commitDirectScheduleChangeApi: async (taskId, newStartDate, newDueDate, description) => {
-        const state = get();
-        const target = state.tasks.find((t) => t.id === taskId);
-        if (!target) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          const target = state.tasks.find((t) => t.id === taskId);
+          if (!target) return;
 
-        const preview = computeScheduleConflictPreview(
-          state.tasks,
-          taskId,
-          newStartDate,
-          newDueDate
-        );
-        if (preview.hasPredecessorViolation || preview.changes.length > 1) {
-          set({ scheduleConflictPreview: preview });
-          return;
-        }
+          const preview = computeScheduleConflictPreview(
+            state.tasks,
+            taskId,
+            newStartDate,
+            newDueDate
+          );
+          if (preview.hasPredecessorViolation || preview.changes.length > 1) {
+            set({ scheduleConflictPreview: preview });
+            return;
+          }
 
-        const effectiveStart = preview.changes[0]?.newStartDate ?? newStartDate;
-        const effectiveDue = preview.changes[0]?.newDueDate ?? newDueDate;
+          const effectiveStart = preview.changes[0]?.newStartDate ?? newStartDate;
+          const effectiveDue = preview.changes[0]?.newDueDate ?? newDueDate;
 
-        const snapshot: ScheduleHistorySnapshot = {
-          id: `hist-${Date.now()}`,
-          description:
-            description ||
-            `Cập nhật lịch [${target.code}] (${formatDateVN(effectiveStart)} – ${formatDateVN(
-              effectiveDue
-            )})`,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: [
-            {
-              taskId: target.id,
-              startDate: target.startDate,
-              dueDate: target.dueDate,
-              predecessorIds: [...target.predecessorIds],
-              status: target.status,
-              assigneeId: target.assigneeId,
-              progress: target.progress,
-              updatedAt: target.updatedAt,
-            },
-          ],
-        };
-
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({
-          tasks: [
-            {
-              id: taskId,
-              updates: {
-                startDate: effectiveStart,
-                dueDate: effectiveDue,
-                updatedAt: DEMO_TODAY,
+          const snapshot: ScheduleHistorySnapshot = {
+            id: `hist-${Date.now()}`,
+            description:
+              description ||
+              `Cập nhật lịch [${target.code}] (${formatDateVN(effectiveStart)} – ${formatDateVN(
+                effectiveDue
+              )})`,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: [
+              {
+                taskId: target.id,
+                startDate: target.startDate,
+                dueDate: target.dueDate,
+                predecessorIds: [...target.predecessorIds],
+                status: target.status,
+                assigneeId: target.assigneeId,
+                progress: target.progress,
+                updatedAt: target.updatedAt,
               },
-            },
-          ],
-        });
-        if (seq !== latestBatchMutationSeq) return;
+            ],
+          };
 
-        const updatedMap = new Map(res.tasks.map((t) => [t.id, t]));
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedMap.get(t.id) ?? t),
-          undoStack: [...prev.undoStack, snapshot],
-          redoStack: [],
-          tasksApiError: null,
-        }));
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({
+            tasks: [
+              {
+                id: taskId,
+                updates: {
+                  startDate: effectiveStart,
+                  dueDate: effectiveDue,
+                  updatedAt: DEMO_TODAY,
+                },
+              },
+            ],
+          });
+          if (seq !== latestBatchMutationSeq) return;
+
+          invalidateInFlightTaskLoad();
+          const updatedMap = new Map(res.tasks.map((t) => [t.id, t]));
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedMap.get(t.id) ?? t),
+            undoStack: [...prev.undoStack, snapshot],
+            redoStack: [],
+            tasksApiError: null,
+          }));
+        });
       },
 
       commitScheduleConflictPreviewApi: async () => {
-        const state = get();
-        const preview = state.scheduleConflictPreview;
-        if (!preview) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          const preview = state.scheduleConflictPreview;
+          if (!preview) return;
 
-        const pendingDep = preview.pendingDependency;
-        const affectedIds = new Set(preview.changes.map((c) => c.taskId));
-        if (pendingDep) affectedIds.add(pendingDep.taskId);
+          const pendingDep = preview.pendingDependency;
+          const affectedIds = new Set(preview.changes.map((c) => c.taskId));
+          if (pendingDep) affectedIds.add(pendingDep.taskId);
 
-        const snapshot: ScheduleHistorySnapshot = {
-          id: `hist-${Date.now()}`,
-          description: `Cập nhật lịch trình (${preview.changes.length} công việc)`,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: state.tasks
-            .filter((t) => affectedIds.has(t.id))
-            .map((t) => ({
-              taskId: t.id,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              predecessorIds: [...t.predecessorIds],
-              status: t.status,
-              assigneeId: t.assigneeId,
-              progress: t.progress,
-              updatedAt: t.updatedAt,
-            })),
-        };
+          const snapshot: ScheduleHistorySnapshot = {
+            id: `hist-${Date.now()}`,
+            description: `Cập nhật lịch trình (${preview.changes.length} công việc)`,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: state.tasks
+              .filter((t) => affectedIds.has(t.id))
+              .map((t) => ({
+                taskId: t.id,
+                startDate: t.startDate,
+                dueDate: t.dueDate,
+                predecessorIds: [...t.predecessorIds],
+                status: t.status,
+                assigneeId: t.assigneeId,
+                progress: t.progress,
+                updatedAt: t.updatedAt,
+              })),
+          };
 
-        const taskPayloads: BatchTaskUpdateItem[] = [];
-        const changeMap = new Map(preview.changes.map((c) => [c.taskId, c]));
-        for (const id of affectedIds) {
-          const existing = state.tasks.find((t) => t.id === id);
-          if (!existing) continue;
-          const change = changeMap.get(id);
-          const nextPreds =
-            pendingDep && pendingDep.taskId === id
-              ? Array.from(new Set([...existing.predecessorIds, pendingDep.predecessorId]))
-              : undefined;
-          taskPayloads.push({
-            id,
-            updates: {
-              ...(change
-                ? { startDate: change.newStartDate, dueDate: change.newDueDate }
-                : {}),
-              ...(nextPreds !== undefined ? { predecessorIds: nextPreds } : {}),
-              updatedAt: DEMO_TODAY,
-            },
+          const taskPayloads: BatchTaskUpdateItem[] = [];
+          const changeMap = new Map(preview.changes.map((c) => [c.taskId, c]));
+          for (const id of affectedIds) {
+            const existing = state.tasks.find((t) => t.id === id);
+            if (!existing) continue;
+            const change = changeMap.get(id);
+            const nextPreds =
+              pendingDep && pendingDep.taskId === id
+                ? Array.from(new Set([...existing.predecessorIds, pendingDep.predecessorId]))
+                : undefined;
+            taskPayloads.push({
+              id,
+              updates: {
+                ...(change
+                  ? { startDate: change.newStartDate, dueDate: change.newDueDate }
+                  : {}),
+                ...(nextPreds !== undefined ? { predecessorIds: nextPreds } : {}),
+                updatedAt: DEMO_TODAY,
+              },
+            });
+          }
+
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({ tasks: taskPayloads });
+          if (seq !== latestBatchMutationSeq) return;
+
+          invalidateInFlightTaskLoad();
+          const updatedMap = new Map(res.tasks.map((t) => [t.id, t]));
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedMap.get(t.id) ?? t),
+            scheduleConflictPreview: null,
+            undoStack: [...prev.undoStack, snapshot],
+            redoStack: [],
+            tasksApiError: null,
+          }));
+
+          get().addToast({
+            title: 'Đã cập nhật lịch trình & phụ thuộc',
+            description: `Đã đồng bộ ${res.tasks.length} công việc vào cơ sở dữ liệu.`,
+            type: 'success',
           });
-        }
-
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({ tasks: taskPayloads });
-        if (seq !== latestBatchMutationSeq) return;
-
-        const updatedMap = new Map(res.tasks.map((t) => [t.id, t]));
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedMap.get(t.id) ?? t),
-          scheduleConflictPreview: null,
-          undoStack: [...prev.undoStack, snapshot],
-          redoStack: [],
-          tasksApiError: null,
-        }));
-
-        get().addToast({
-          title: 'Đã cập nhật lịch trình & phụ thuộc',
-          description: `Đã đồng bộ ${res.tasks.length} công việc vào cơ sở dữ liệu.`,
-          type: 'success',
         });
       },
 
@@ -2052,357 +2074,372 @@ export const useAppStore = create<AppState>()(
         proposedDueDate,
         options
       ) => {
-        const state = get();
-        const preview = computeActionReschedulePreview(
-          state.projects,
-          state.tasks,
-          taskId,
-          proposedStartDate,
-          proposedDueDate,
-          { unblockTargetTask: options?.unblockTargetTask }
-        );
-        if (!preview || preview.schedulePreview.changes.length === 0) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          const preview = computeActionReschedulePreview(
+            state.projects,
+            state.tasks,
+            taskId,
+            proposedStartDate,
+            proposedDueDate,
+            { unblockTargetTask: options?.unblockTargetTask }
+          );
+          if (!preview || preview.schedulePreview.changes.length === 0) return;
 
-        const targetTask = state.tasks.find((t) => t.id === taskId);
-        const project = state.projects.find((p) => p.id === preview.projectId);
-        if (!targetTask || !project) return;
+          const targetTask = state.tasks.find((t) => t.id === taskId);
+          const project = state.projects.find((p) => p.id === preview.projectId);
+          if (!targetTask || !project) return;
 
-        const shouldUnblock =
-          Boolean(options?.unblockTargetTask) && targetTask.status === 'blocked';
-        const shouldExtendProjectEnd =
-          options?.updateProjectEndDate !== false &&
-          preview.proposedProjectEndDate > project.endDate;
+          const shouldUnblock =
+            Boolean(options?.unblockTargetTask) && targetTask.status === 'blocked';
+          const shouldExtendProjectEnd =
+            options?.updateProjectEndDate !== false &&
+            preview.proposedProjectEndDate > project.endDate;
 
-        const snapshot: ScheduleHistorySnapshot = {
-          id: `hist-${Date.now()}`,
-          description:
-            options?.description ||
-            `Action Center: Điều chỉnh lịch [${targetTask.code}] "${targetTask.title}"`,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: state.tasks
-            .filter((t) => t.projectId === project.id)
-            .map((t) => ({
-              taskId: t.id,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              predecessorIds: [...t.predecessorIds],
-              status: t.status,
-              assigneeId: t.assigneeId,
-              progress: t.progress,
-              updatedAt: t.updatedAt,
-            })),
-          projectSnapshots: [
-            {
-              projectId: project.id,
-              endDate: project.endDate,
-              memberIds: [...project.memberIds],
+          const snapshot: ScheduleHistorySnapshot = {
+            id: `hist-${Date.now()}`,
+            description:
+              options?.description ||
+              `Action Center: Điều chỉnh lịch [${targetTask.code}] "${targetTask.title}"`,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: state.tasks
+              .filter((t) => t.projectId === project.id)
+              .map((t) => ({
+                taskId: t.id,
+                startDate: t.startDate,
+                dueDate: t.dueDate,
+                predecessorIds: [...t.predecessorIds],
+                status: t.status,
+                assigneeId: t.assigneeId,
+                progress: t.progress,
+                updatedAt: t.updatedAt,
+              })),
+            projectSnapshots: [
+              {
+                projectId: project.id,
+                endDate: project.endDate,
+                memberIds: [...project.memberIds],
+              },
+            ],
+          };
+
+          const taskPayloads: BatchTaskUpdateItem[] = preview.schedulePreview.changes.map((c) => ({
+            id: c.taskId,
+            updates: {
+              startDate: c.newStartDate,
+              dueDate: c.newDueDate,
+              ...(shouldUnblock && c.taskId === taskId ? { status: 'in_progress' as TaskStatus } : {}),
+              updatedAt: DEMO_TODAY,
             },
-          ],
-        };
+          }));
 
-        const taskPayloads: BatchTaskUpdateItem[] = preview.schedulePreview.changes.map((c) => ({
-          id: c.taskId,
-          updates: {
-            startDate: c.newStartDate,
-            dueDate: c.newDueDate,
-            ...(shouldUnblock && c.taskId === taskId ? { status: 'in_progress' as TaskStatus } : {}),
-            updatedAt: DEMO_TODAY,
-          },
-        }));
+          const projectPayloads: BatchProjectUpdateItem[] = shouldExtendProjectEnd
+            ? [{ id: project.id, updates: { endDate: preview.proposedProjectEndDate } }]
+            : [];
 
-        const projectPayloads: BatchProjectUpdateItem[] = shouldExtendProjectEnd
-          ? [{ id: project.id, updates: { endDate: preview.proposedProjectEndDate } }]
-          : [];
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({
+            tasks: taskPayloads,
+            projects: projectPayloads,
+          });
+          if (seq !== latestBatchMutationSeq) return;
 
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({
-          tasks: taskPayloads,
-          projects: projectPayloads,
-        });
-        if (seq !== latestBatchMutationSeq) return;
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
+          const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
 
-        const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
-        const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
+            projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
+            scheduleConflictPreview: null,
+            undoStack: [...prev.undoStack, snapshot],
+            redoStack: [],
+            projectsApiError: null,
+            tasksApiError: null,
+          }));
 
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
-          projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
-          scheduleConflictPreview: null,
-          undoStack: [...prev.undoStack, snapshot],
-          redoStack: [],
-          projectsApiError: null,
-          tasksApiError: null,
-        }));
-
-        get().addToast({
-          title: 'Đã áp dụng giải pháp lịch trình từ Trung tâm Hành động',
-          description: `[${targetTask.code}] (${formatDateVN(
-            preview.effectiveStartDate
-          )} – ${formatDateVN(preview.effectiveDueDate)})`,
-          type: 'success',
+          get().addToast({
+            title: 'Đã áp dụng giải pháp lịch trình từ Trung tâm Hành động',
+            description: `[${targetTask.code}] (${formatDateVN(
+              preview.effectiveStartDate
+            )} – ${formatDateVN(preview.effectiveDueDate)})`,
+            type: 'success',
+          });
         });
       },
 
       applyActionReassignResolutionApi: async (taskId, newAssigneeId, description) => {
-        const state = get();
-        const preview = computeActionReassignPreview(
-          state.users,
-          state.projects,
-          state.tasks,
-          taskId,
-          newAssigneeId
-        );
-        if (!preview) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          const preview = computeActionReassignPreview(
+            state.users,
+            state.projects,
+            state.tasks,
+            taskId,
+            newAssigneeId
+          );
+          if (!preview) return;
 
-        const targetTask = state.tasks.find((t) => t.id === taskId);
-        const targetProject = state.projects.find((p) => p.id === targetTask?.projectId);
-        const newAssignee = state.users.find((u) => u.id === newAssigneeId);
-        if (!targetTask || !targetProject || !newAssignee || targetTask.assigneeId === newAssigneeId) {
-          return;
-        }
+          const targetTask = state.tasks.find((t) => t.id === taskId);
+          const targetProject = state.projects.find((p) => p.id === targetTask?.projectId);
+          const newAssignee = state.users.find((u) => u.id === newAssigneeId);
+          if (!targetTask || !targetProject || !newAssignee || targetTask.assigneeId === newAssigneeId) {
+            return;
+          }
 
-        const snapshot: ScheduleHistorySnapshot = {
-          id: `hist-${Date.now()}`,
-          description:
-            description ||
-            `Action Center: Điều phối [${targetTask.code}] "${targetTask.title}" sang ${newAssignee.name}`,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: [
-            {
-              taskId: targetTask.id,
-              startDate: targetTask.startDate,
-              dueDate: targetTask.dueDate,
-              predecessorIds: [...targetTask.predecessorIds],
-              status: targetTask.status,
-              assigneeId: targetTask.assigneeId,
-              progress: targetTask.progress,
-              updatedAt: targetTask.updatedAt,
-            },
-          ],
-          projectSnapshots: [
-            {
-              projectId: targetProject.id,
-              endDate: targetProject.endDate,
-              memberIds: [...targetProject.memberIds],
-            },
-          ],
-        };
-
-        const shouldAddMember = !targetProject.memberIds.includes(newAssigneeId);
-        const projectPayloads: BatchProjectUpdateItem[] = shouldAddMember
-          ? [
+          const snapshot: ScheduleHistorySnapshot = {
+            id: `hist-${Date.now()}`,
+            description:
+              description ||
+              `Action Center: Điều phối [${targetTask.code}] "${targetTask.title}" sang ${newAssignee.name}`,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: [
               {
-                id: targetProject.id,
-                updates: { memberIds: [...targetProject.memberIds, newAssigneeId] },
+                taskId: targetTask.id,
+                startDate: targetTask.startDate,
+                dueDate: targetTask.dueDate,
+                predecessorIds: [...targetTask.predecessorIds],
+                status: targetTask.status,
+                assigneeId: targetTask.assigneeId,
+                progress: targetTask.progress,
+                updatedAt: targetTask.updatedAt,
               },
-            ]
-          : [];
+            ],
+            projectSnapshots: [
+              {
+                projectId: targetProject.id,
+                endDate: targetProject.endDate,
+                memberIds: [...targetProject.memberIds],
+              },
+            ],
+          };
 
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({
-          tasks: [
-            {
-              id: taskId,
-              updates: { assigneeId: newAssigneeId, updatedAt: DEMO_TODAY },
-            },
-          ],
-          projects: projectPayloads,
-        });
-        if (seq !== latestBatchMutationSeq) return;
+          const shouldAddMember = !targetProject.memberIds.includes(newAssigneeId);
+          const projectPayloads: BatchProjectUpdateItem[] = shouldAddMember
+            ? [
+                {
+                  id: targetProject.id,
+                  updates: { memberIds: [...targetProject.memberIds, newAssigneeId] },
+                },
+              ]
+            : [];
 
-        const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
-        const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({
+            tasks: [
+              {
+                id: taskId,
+                updates: { assigneeId: newAssigneeId, updatedAt: DEMO_TODAY },
+              },
+            ],
+            projects: projectPayloads,
+          });
+          if (seq !== latestBatchMutationSeq) return;
 
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
-          projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
-          undoStack: [...prev.undoStack, snapshot],
-          redoStack: [],
-          projectsApiError: null,
-          tasksApiError: null,
-        }));
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
+          const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
 
-        get().addToast({
-          title: 'Đã điều phối lại người phụ trách',
-          description: `[${targetTask.code}] chuyển sang ${newAssignee.name}.`,
-          type: 'success',
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
+            projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
+            undoStack: [...prev.undoStack, snapshot],
+            redoStack: [],
+            projectsApiError: null,
+            tasksApiError: null,
+          }));
+
+          get().addToast({
+            title: 'Đã điều phối lại người phụ trách',
+            description: `[${targetTask.code}] chuyển sang ${newAssignee.name}.`,
+            type: 'success',
+          });
         });
       },
 
       undoScheduleChangeApi: async () => {
-        const state = get();
-        if (state.undoStack.length === 0) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          if (state.undoStack.length === 0) return;
 
-        const lastSnapshot = state.undoStack[state.undoStack.length - 1];
-        const snapTaskIds = new Set(lastSnapshot.taskSnapshots.map((s) => s.taskId));
-        const snapProjectIds = new Set(
-          (lastSnapshot.projectSnapshots || []).map((p) => p.projectId)
-        );
+          const lastSnapshot = state.undoStack[state.undoStack.length - 1];
+          const snapTaskIds = new Set(lastSnapshot.taskSnapshots.map((s) => s.taskId));
+          const snapProjectIds = new Set(
+            (lastSnapshot.projectSnapshots || []).map((p) => p.projectId)
+          );
 
-        const redoSnapshot: ScheduleHistorySnapshot = {
-          id: `redo-${Date.now()}`,
-          description: lastSnapshot.description,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: state.tasks
-            .filter((t) => snapTaskIds.has(t.id))
-            .map((t) => ({
-              taskId: t.id,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              predecessorIds: [...t.predecessorIds],
-              status: t.status,
-              assigneeId: t.assigneeId,
-              progress: t.progress,
-              updatedAt: t.updatedAt,
-            })),
-          projectSnapshots: state.projects
-            .filter((p) => snapProjectIds.has(p.id))
+          const redoSnapshot: ScheduleHistorySnapshot = {
+            id: `redo-${Date.now()}`,
+            description: lastSnapshot.description,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: state.tasks
+              .filter((t) => snapTaskIds.has(t.id))
+              .map((t) => ({
+                taskId: t.id,
+                startDate: t.startDate,
+                dueDate: t.dueDate,
+                predecessorIds: [...t.predecessorIds],
+                status: t.status,
+                assigneeId: t.assigneeId,
+                progress: t.progress,
+                updatedAt: t.updatedAt,
+              })),
+            projectSnapshots: state.projects
+              .filter((p) => snapProjectIds.has(p.id))
+              .map((p) => ({
+                projectId: p.id,
+                endDate: p.endDate,
+                memberIds: [...p.memberIds],
+              })),
+          };
+
+          const taskPayloads: BatchTaskUpdateItem[] = lastSnapshot.taskSnapshots
+            .filter((s) => state.tasks.some((t) => t.id === s.taskId))
+            .map((s) => ({
+              id: s.taskId,
+              updates: {
+                startDate: s.startDate,
+                dueDate: s.dueDate,
+                predecessorIds: [...s.predecessorIds],
+                ...(s.status !== undefined ? { status: s.status } : {}),
+                ...(s.assigneeId !== undefined ? { assigneeId: s.assigneeId } : {}),
+                ...(s.progress !== undefined ? { progress: s.progress } : {}),
+                ...(s.updatedAt !== undefined ? { updatedAt: s.updatedAt } : {}),
+              },
+            }));
+
+          const projectPayloads: BatchProjectUpdateItem[] = (lastSnapshot.projectSnapshots || [])
+            .filter((p) => state.projects.some((existing) => existing.id === p.projectId))
             .map((p) => ({
-              projectId: p.id,
-              endDate: p.endDate,
-              memberIds: [...p.memberIds],
-            })),
-        };
+              id: p.projectId,
+              updates: {
+                endDate: p.endDate,
+                ...(p.memberIds !== undefined ? { memberIds: [...p.memberIds] } : {}),
+              },
+            }));
 
-        const taskPayloads: BatchTaskUpdateItem[] = lastSnapshot.taskSnapshots
-          .filter((s) => state.tasks.some((t) => t.id === s.taskId))
-          .map((s) => ({
-            id: s.taskId,
-            updates: {
-              startDate: s.startDate,
-              dueDate: s.dueDate,
-              predecessorIds: [...s.predecessorIds],
-              ...(s.status !== undefined ? { status: s.status } : {}),
-              ...(s.assigneeId !== undefined ? { assigneeId: s.assigneeId } : {}),
-              ...(s.progress !== undefined ? { progress: s.progress } : {}),
-              ...(s.updatedAt !== undefined ? { updatedAt: s.updatedAt } : {}),
-            },
+          if (taskPayloads.length === 0 && projectPayloads.length === 0) return;
+
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({
+            tasks: taskPayloads,
+            projects: projectPayloads,
+          });
+          if (seq !== latestBatchMutationSeq) return;
+
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
+          const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
+
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
+            projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
+            undoStack: prev.undoStack.slice(0, -1),
+            redoStack: [...prev.redoStack, redoSnapshot],
+            projectsApiError: null,
+            tasksApiError: null,
           }));
 
-        const projectPayloads: BatchProjectUpdateItem[] = (lastSnapshot.projectSnapshots || [])
-          .filter((p) => state.projects.some((existing) => existing.id === p.projectId))
-          .map((p) => ({
-            id: p.projectId,
-            updates: {
-              endDate: p.endDate,
-              ...(p.memberIds !== undefined ? { memberIds: [...p.memberIds] } : {}),
-            },
-          }));
-
-        if (taskPayloads.length === 0 && projectPayloads.length === 0) return;
-
-        // Persist Undo atomically FIRST; do not mutate undoStack/redoStack if API fails
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({
-          tasks: taskPayloads,
-          projects: projectPayloads,
-        });
-        if (seq !== latestBatchMutationSeq) return;
-
-        const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
-        const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
-
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
-          projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
-          undoStack: prev.undoStack.slice(0, -1),
-          redoStack: [...prev.redoStack, redoSnapshot],
-          projectsApiError: null,
-          tasksApiError: null,
-        }));
-
-        get().addToast({
-          title: 'Đã hoàn tác (Undo) thay đổi',
-          description: lastSnapshot.description,
-          type: 'info',
+          get().addToast({
+            title: 'Đã hoàn tác (Undo) thay đổi',
+            description: lastSnapshot.description,
+            type: 'info',
+          });
         });
       },
 
       redoScheduleChangeApi: async () => {
-        const state = get();
-        if (state.redoStack.length === 0) return;
+        return enqueueEntityMutation('batch', async () => {
+          const state = get();
+          if (state.redoStack.length === 0) return;
 
-        const nextSnapshot = state.redoStack[state.redoStack.length - 1];
-        const snapTaskIds = new Set(nextSnapshot.taskSnapshots.map((s) => s.taskId));
-        const snapProjectIds = new Set(
-          (nextSnapshot.projectSnapshots || []).map((p) => p.projectId)
-        );
+          const nextSnapshot = state.redoStack[state.redoStack.length - 1];
+          const snapTaskIds = new Set(nextSnapshot.taskSnapshots.map((s) => s.taskId));
+          const snapProjectIds = new Set(
+            (nextSnapshot.projectSnapshots || []).map((p) => p.projectId)
+          );
 
-        const undoSnapshot: ScheduleHistorySnapshot = {
-          id: `undo-${Date.now()}`,
-          description: nextSnapshot.description,
-          timestamp: new Date().toISOString(),
-          taskSnapshots: state.tasks
-            .filter((t) => snapTaskIds.has(t.id))
-            .map((t) => ({
-              taskId: t.id,
-              startDate: t.startDate,
-              dueDate: t.dueDate,
-              predecessorIds: [...t.predecessorIds],
-              status: t.status,
-              assigneeId: t.assigneeId,
-              progress: t.progress,
-              updatedAt: t.updatedAt,
-            })),
-          projectSnapshots: state.projects
-            .filter((p) => snapProjectIds.has(p.id))
+          const undoSnapshot: ScheduleHistorySnapshot = {
+            id: `undo-${Date.now()}`,
+            description: nextSnapshot.description,
+            timestamp: new Date().toISOString(),
+            taskSnapshots: state.tasks
+              .filter((t) => snapTaskIds.has(t.id))
+              .map((t) => ({
+                taskId: t.id,
+                startDate: t.startDate,
+                dueDate: t.dueDate,
+                predecessorIds: [...t.predecessorIds],
+                status: t.status,
+                assigneeId: t.assigneeId,
+                progress: t.progress,
+                updatedAt: t.updatedAt,
+              })),
+            projectSnapshots: state.projects
+              .filter((p) => snapProjectIds.has(p.id))
+              .map((p) => ({
+                projectId: p.id,
+                endDate: p.endDate,
+                memberIds: [...p.memberIds],
+              })),
+          };
+
+          const taskPayloads: BatchTaskUpdateItem[] = nextSnapshot.taskSnapshots
+            .filter((s) => state.tasks.some((t) => t.id === s.taskId))
+            .map((s) => ({
+              id: s.taskId,
+              updates: {
+                startDate: s.startDate,
+                dueDate: s.dueDate,
+                predecessorIds: [...s.predecessorIds],
+                ...(s.status !== undefined ? { status: s.status } : {}),
+                ...(s.assigneeId !== undefined ? { assigneeId: s.assigneeId } : {}),
+                ...(s.progress !== undefined ? { progress: s.progress } : {}),
+                ...(s.updatedAt !== undefined ? { updatedAt: s.updatedAt } : {}),
+              },
+            }));
+
+          const projectPayloads: BatchProjectUpdateItem[] = (nextSnapshot.projectSnapshots || [])
+            .filter((p) => state.projects.some((existing) => existing.id === p.projectId))
             .map((p) => ({
-              projectId: p.id,
-              endDate: p.endDate,
-              memberIds: [...p.memberIds],
-            })),
-        };
+              id: p.projectId,
+              updates: {
+                endDate: p.endDate,
+                ...(p.memberIds !== undefined ? { memberIds: [...p.memberIds] } : {}),
+              },
+            }));
 
-        const taskPayloads: BatchTaskUpdateItem[] = nextSnapshot.taskSnapshots
-          .filter((s) => state.tasks.some((t) => t.id === s.taskId))
-          .map((s) => ({
-            id: s.taskId,
-            updates: {
-              startDate: s.startDate,
-              dueDate: s.dueDate,
-              predecessorIds: [...s.predecessorIds],
-              ...(s.status !== undefined ? { status: s.status } : {}),
-              ...(s.assigneeId !== undefined ? { assigneeId: s.assigneeId } : {}),
-              ...(s.progress !== undefined ? { progress: s.progress } : {}),
-              ...(s.updatedAt !== undefined ? { updatedAt: s.updatedAt } : {}),
-            },
+          if (taskPayloads.length === 0 && projectPayloads.length === 0) return;
+
+          const seq = ++latestBatchMutationSeq;
+          const res = await tasksApi.batchUpdate({
+            tasks: taskPayloads,
+            projects: projectPayloads,
+          });
+          if (seq !== latestBatchMutationSeq) return;
+
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
+          const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
+
+          set((prev) => ({
+            tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
+            projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
+            redoStack: prev.redoStack.slice(0, -1),
+            undoStack: [...prev.undoStack, undoSnapshot],
+            projectsApiError: null,
+            tasksApiError: null,
           }));
 
-        const projectPayloads: BatchProjectUpdateItem[] = (nextSnapshot.projectSnapshots || [])
-          .filter((p) => state.projects.some((existing) => existing.id === p.projectId))
-          .map((p) => ({
-            id: p.projectId,
-            updates: {
-              endDate: p.endDate,
-              ...(p.memberIds !== undefined ? { memberIds: [...p.memberIds] } : {}),
-            },
-          }));
-
-        if (taskPayloads.length === 0 && projectPayloads.length === 0) return;
-
-        const seq = ++latestBatchMutationSeq;
-        const res = await tasksApi.batchUpdate({
-          tasks: taskPayloads,
-          projects: projectPayloads,
-        });
-        if (seq !== latestBatchMutationSeq) return;
-
-        const updatedTasksMap = new Map(res.tasks.map((t) => [t.id, t]));
-        const updatedProjectsMap = new Map(res.projects.map((p) => [p.id, p]));
-
-        set((prev) => ({
-          tasks: prev.tasks.map((t) => updatedTasksMap.get(t.id) ?? t),
-          projects: prev.projects.map((p) => updatedProjectsMap.get(p.id) ?? p),
-          redoStack: prev.redoStack.slice(0, -1),
-          undoStack: [...prev.undoStack, undoSnapshot],
-          projectsApiError: null,
-          tasksApiError: null,
-        }));
-
-        get().addToast({
-          title: 'Đã làm lại (Redo) thay đổi',
-          description: nextSnapshot.description,
-          type: 'info',
+          get().addToast({
+            title: 'Đã làm lại (Redo) thay đổi',
+            description: nextSnapshot.description,
+            type: 'info',
+          });
         });
       },
 
@@ -2428,29 +2465,33 @@ export const useAppStore = create<AppState>()(
       },
 
       resetDemoDataApi: async () => {
-        // Reset SQLite demo projects AND tasks atomically FIRST; do not reset local state if API fails
-        const { projects: resetProjects, tasks: resetTasks } = await projectsApi.resetDemo();
-        set({
-          users: DEMO_USERS,
-          projects: resetProjects,
-          tasks: resetTasks,
-          selectedProjectId: resetProjects.some((p) => p.id === 'proj-mkt')
-            ? 'proj-mkt'
-            : (resetProjects[0]?.id ?? ''),
-          selectedTaskId: null,
-          scheduleConflictPreview: null,
-          undoStack: [],
-          redoStack: [],
-          projectTaskSeq: {},
-          toasts: [],
-          globalSearchQuery: '',
-          projectsApiError: null,
-          tasksApiError: null,
-        });
-        get().addToast({
-          title: 'Đã khôi phục dữ liệu mẫu ban đầu',
-          description: `Toàn bộ ${resetProjects.length} dự án và ${resetTasks.length} công việc trong SQLite đã được đặt lại trạng thái chuẩn.`,
-          type: 'info',
+        return enqueueEntityMutation('reset-demo', async () => {
+          // Reset SQLite demo projects AND tasks atomically FIRST; do not reset local state if API fails
+          const { projects: resetProjects, tasks: resetTasks } = await projectsApi.resetDemo();
+          invalidateInFlightProjectLoad();
+          invalidateInFlightTaskLoad();
+          set({
+            users: DEMO_USERS,
+            projects: resetProjects,
+            tasks: resetTasks,
+            selectedProjectId: resetProjects.some((p) => p.id === 'proj-mkt')
+              ? 'proj-mkt'
+              : (resetProjects[0]?.id ?? ''),
+            selectedTaskId: null,
+            scheduleConflictPreview: null,
+            undoStack: [],
+            redoStack: [],
+            projectTaskSeq: {},
+            toasts: [],
+            globalSearchQuery: '',
+            projectsApiError: null,
+            tasksApiError: null,
+          });
+          get().addToast({
+            title: 'Đã khôi phục dữ liệu mẫu ban đầu',
+            description: `Toàn bộ ${resetProjects.length} dự án và ${resetTasks.length} công việc trong SQLite đã được đặt lại trạng thái chuẩn.`,
+            type: 'info',
+          });
         });
       },
     }),

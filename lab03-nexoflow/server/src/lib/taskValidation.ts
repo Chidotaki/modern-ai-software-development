@@ -91,7 +91,6 @@ export const createTaskSchema = z
       .number()
       .finite()
       .min(0, 'estimatedHours cannot be negative')
-      .max(10000, 'estimatedHours is too large')
       .optional()
       .default(0),
     progress: z
@@ -144,7 +143,6 @@ export const updateTaskFieldsSchema = z.object({
     .number()
     .finite()
     .min(0, 'estimatedHours cannot be negative')
-    .max(10000, 'estimatedHours is too large')
     .optional(),
   progress: z
     .number()

@@ -1,18 +1,49 @@
-import type { Project } from '../models/types';
+import type { Project, Task } from '../models/types';
+
+export interface CreateProjectResponse extends Project {
+  tasks?: Task[];
+}
+
+export interface ResetDemoResponse {
+  projects: Project[];
+  tasks: Task[];
+}
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...init,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...init,
+    });
+  } catch (err) {
+    throw new Error(
+      err instanceof Error
+        ? `Network error: ${err.message}`
+        : 'Network error while contacting the project API'
+    );
+  }
 
-  const body = await res.json().catch(() => null);
+  let body: unknown = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+
   if (!res.ok) {
     const message =
-      body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
-        ? body.error
+      body &&
+      typeof body === 'object' &&
+      'error' in body &&
+      typeof (body as { error: unknown }).error === 'string'
+        ? (body as { error: string }).error
         : `API request failed (${res.status})`;
     throw new Error(message);
+  }
+
+  if (body === null || typeof body !== 'object') {
+    throw new Error('Invalid JSON response from project API');
   }
 
   return body as T;
@@ -23,10 +54,10 @@ export const projectsApi = {
 
   get: (id: string) => request<Project>(`/api/projects/${encodeURIComponent(id)}`),
 
-  create: (project: Project) =>
-    request<Project>('/api/projects', {
+  create: (project: Project, tasks?: Task[]) =>
+    request<CreateProjectResponse>('/api/projects', {
       method: 'POST',
-      body: JSON.stringify(project),
+      body: JSON.stringify(tasks !== undefined ? { ...project, tasks } : project),
     }),
 
   update: (id: string, updates: Partial<Omit<Project, 'id' | 'createdAt'>>) =>
@@ -41,7 +72,7 @@ export const projectsApi = {
     }),
 
   resetDemo: () =>
-    request<Project[]>('/api/projects/reset-demo', {
+    request<ResetDemoResponse>('/api/projects/reset-demo', {
       method: 'POST',
     }),
 };

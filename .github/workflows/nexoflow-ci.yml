@@ -1,0 +1,49 @@
+name: NexoFlow CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feat/**'
+    paths:
+      - 'lab03-nexoflow/**'
+      - '.github/workflows/nexoflow-ci.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'lab03-nexoflow/**'
+      - '.github/workflows/nexoflow-ci.yml'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lab03-nexoflow
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: lab03-nexoflow/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Build backend and frontend
+        run: npm run build

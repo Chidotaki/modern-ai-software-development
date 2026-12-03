@@ -2,8 +2,8 @@
 
 ## 1. Product Overview & References
 **NexoFlow – Project and Resource Management Platform** (*"Simple by Default, Powerful When Needed"*).
-- Product docs: [README.md](./README.md), [docs/problem-statement.md](./docs/problem-statement.md), [docs/PRD.md](./docs/PRD.md), [ACTION_CENTER_DESIGN.md](./ACTION_CENTER_DESIGN.md), [docs/notes/us-02-verification.md](./docs/notes/us-02-verification.md), [docs/notes/us-03-verification.md](./docs/notes/us-03-verification.md).
-- Current scope: **US-01 (Projects)**, **US-02 (Tasks & Subtasks)**, and **US-03 (Multi-View Execution & Kanban Board)** are implemented and verified against SQLite; **US-04 through US-06** are pending/deferred.
+- Product docs: [README.md](./README.md), [docs/problem-statement.md](./docs/problem-statement.md), [docs/PRD.md](./docs/PRD.md), [ACTION_CENTER_DESIGN.md](./ACTION_CENTER_DESIGN.md), [docs/notes/us-02-verification.md](./docs/notes/us-02-verification.md), [docs/notes/us-03-verification.md](./docs/notes/us-03-verification.md), [docs/notes/lab04-verification.md](./docs/notes/lab04-verification.md).
+- Current scope: **US-01**, **US-02**, **US-03**, and **Lab 04** (automated unit + backend integration tests and GitHub Actions CI) are implemented in `lab03-nexoflow`; **US-04 through US-06** remain pending/deferred.
 
 ## 2. Technology Stack
 - **Frontend (root `src/`):** React 18, TypeScript, Vite (`http://localhost:5176`, `strictPort: true`), Tailwind CSS, Zustand (cache & UI state), React Router v6, `@dnd-kit`, Recharts, `date-fns`, `xlsx`, `lucide-react`.
@@ -35,14 +35,14 @@ lab03-nexoflow/
 - `npm run dev:client` — Start Vite frontend on `http://localhost:5176` (`npm run dev` also runs Vite)
 - `npm run build` — Build both backend (`server`) and frontend (`dist/`)
 - `npm run typecheck` — Type-check backend and frontend
-- `npm test` — Run existing 24-test Vitest regression suite (`src/store/__tests__/p0-regressions.test.ts`)
+- `npm test` — Run all 34 Vitest tests (24 regression + 3 unit + 7 isolated backend API integration tests)
 - `npm run db:migrate` — Apply Prisma migrations in `server/`
 - `npm run db:generate` — Generate Prisma Client in `server/`
 - `npm run db:seed` — Explicitly seed 5 demo projects + 61 demo tasks into SQLite (tracked once in `AppMeta`)
+- **CI Workflow:** `../.github/workflows/nexoflow-ci.yml` runs `npm ci`, `db:generate`, `npm test`, `npm run typecheck`, and `npm run build` on Node 22.
 
 ### Planned Commands (Not Yet Implemented)
 - `npm run lint` — ESLint / formatter checks (planned for a later lab)
-- Expanded automated backend/frontend test suite (planned for Lab 04)
 
 ## 5. Coding, API & UI Preservation Conventions
 - Use TypeScript strict mode (`strict: true`) for all backend code; validate all incoming API payloads and `:id` params with **Zod**.

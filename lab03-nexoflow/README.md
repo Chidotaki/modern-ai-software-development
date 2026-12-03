@@ -68,13 +68,15 @@ npm run db:seed
 npm run dev:server
 npm run dev:client
 
-# 6. Chạy bộ kiểm thử hồi quy Vitest (24 tests)
+# 6. Chạy bộ kiểm thử tự động Vitest (34 tests: 24 hồi quy + 3 unit + 7 tích hợp backend trên SQLite tạm độc lập)
 npm test
 
 # 7. Kiểm tra kiểu TypeScript & đóng gói Production (cả server và client)
 npm run typecheck
 npm run build
 ```
+
+> **CI (GitHub Actions):** Quy trình `../.github/workflows/nexoflow-ci.yml` tự động chạy `npm ci`, `npm run db:generate`, `npm test`, `npm run typecheck`, và `npm run build` trên Node 22 khi đẩy mã hoặc mở Pull Request.
 
 ### API Dự án & Công việc (`US-01` & `US-02` – `http://localhost:3002`)
 - `GET /api/health` — Kiểm tra trạng thái máy chủ

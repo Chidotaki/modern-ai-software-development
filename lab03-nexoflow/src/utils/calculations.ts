@@ -30,8 +30,13 @@ import {
   User,
 } from '../models/types';
 
-// Anchor reference date matching the environment date (Nov 7, 2026)
+// Fixed demo & regression-test reference date (canonical demo dataset spans 2026-10 to 2026-12)
 export const DEMO_TODAY = '2026-11-07';
+
+// Actual runtime local calendar date (YYYY-MM-DD), separated from the fixed demo/test anchor
+export function getRuntimeCalendarDate(now = new Date()): string {
+  return format(now, 'yyyy-MM-dd');
+}
 
 export const TASK_STATUS_CONFIG: Record<
   TaskStatus,

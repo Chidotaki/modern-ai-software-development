@@ -7,6 +7,7 @@ import {
   createTaskSchema,
   ENTITY_ID_RE,
   getTaskAndAllDescendantIds,
+  getTodayCalendarDate,
   serializeTask,
   taskIdParamSchema,
   updateTaskSchema,
@@ -41,6 +42,18 @@ function assertProjectOwner(
   if (project.ownerId !== userId) {
     throw new AppError(403, 'Forbidden: you do not have access to this project');
   }
+}
+
+function sanitizeCommentAuthors(
+  incoming: TaskCommentDto[],
+  existing: TaskCommentDto[],
+  authUserId: string
+): TaskCommentDto[] {
+  const existingAuthorById = new Map(existing.map((c) => [c.id, c.userId]));
+  return incoming.map((c) => ({
+    ...c,
+    userId: existingAuthorById.get(c.id) ?? authUserId,
+  }));
 }
 
 export const tasksRouter = Router();
@@ -177,9 +190,11 @@ tasksRouter.put('/batch', async (req: Request, res: Response, next: NextFunction
               ...(patch.predecessorIds !== undefined
                 ? { predecessorIds: Array.from(new Set(patch.predecessorIds)) }
                 : {}),
-              ...(patch.comments !== undefined ? { comments: patch.comments } : {}),
+              ...(patch.comments !== undefined
+                ? { comments: sanitizeCommentAuthors(patch.comments, base.comments, userId) }
+                : {}),
               ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
-              updatedAt: patch.updatedAt ?? new Date().toISOString().slice(0, 10),
+              updatedAt: patch.updatedAt ?? getTodayCalendarDate(),
             }
           : base;
 
@@ -259,7 +274,7 @@ tasksRouter.post('/', async (req: Request, res: Response, next: NextFunction) =>
     const parsed = createTaskSchema.parse(req.body);
     const taskId =
       parsed.id || `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const updatedAt = parsed.updatedAt || new Date().toISOString().slice(0, 10);
+    const updatedAt = parsed.updatedAt || getTodayCalendarDate();
 
     const created = await prisma.$transaction(async (tx) => {
       const projectRow = await tx.project.findUnique({
@@ -294,7 +309,7 @@ tasksRouter.post('/', async (req: Request, res: Response, next: NextFunction) =>
         progress: parsed.progress,
         isMilestone: parsed.isMilestone,
         predecessorIds: Array.from(new Set(parsed.predecessorIds)),
-        comments: parsed.comments,
+        comments: sanitizeCommentAuthors(parsed.comments, [], userId),
         tags: parsed.tags,
         updatedAt,
       };
@@ -401,9 +416,11 @@ tasksRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) 
         ...(parsed.predecessorIds !== undefined
           ? { predecessorIds: Array.from(new Set(parsed.predecessorIds)) }
           : {}),
-        ...(parsed.comments !== undefined ? { comments: parsed.comments } : {}),
+        ...(parsed.comments !== undefined
+          ? { comments: sanitizeCommentAuthors(parsed.comments, existing.comments, userId) }
+          : {}),
         ...(parsed.tags !== undefined ? { tags: parsed.tags } : {}),
-        updatedAt: parsed.updatedAt ?? new Date().toISOString().slice(0, 10),
+        updatedAt: parsed.updatedAt ?? getTodayCalendarDate(),
       };
 
       const proposedProjectTasks = allProjectRows.map((row) =>
@@ -473,7 +490,7 @@ tasksRouter.post('/:id/comments', async (req: Request, res: Response, next: Next
         where: { id },
         data: {
           comments: JSON.stringify(nextComments),
-          updatedAt: new Date().toISOString().slice(0, 10),
+          updatedAt: getTodayCalendarDate(),
         },
       });
 

@@ -9,7 +9,7 @@ import { ReportsPage } from './features/reports/ReportsPage';
 import { WorkloadPage } from './features/workload/WorkloadPage';
 import { RoadmapPage } from './features/roadmap/RoadmapPage';
 import { MyTasksPage } from './features/my-tasks/MyTasksPage';
-import { useAppStore } from './store/useAppStore';
+import { resetWorkspaceForAccountSwitch } from './store/useAppStore';
 
 export const App: React.FC = () => {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
@@ -33,35 +33,13 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  const resetClientWorkspaceState = () => {
-    useAppStore.setState({
-      projects: [],
-      tasks: [],
-      selectedProjectId: '',
-      selectedTaskId: null,
-      scheduleConflictPreview: null,
-      undoStack: [],
-      redoStack: [],
-      projectTaskSeq: {},
-      globalSearchQuery: '',
-      toasts: [],
-      projectsLoaded: false,
-      tasksLoaded: false,
-      projectsApiError: null,
-      tasksApiError: null,
-    });
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.removeItem('nexoflow-pm-demo-v1');
-    }
-  };
-
   const handleLogout = async () => {
     try {
       await authApi.logout();
     } catch {
       // Clear local session state even if network request fails
     } finally {
-      resetClientWorkspaceState();
+      resetWorkspaceForAccountSwitch();
       setAuthUser(null);
     }
   };
@@ -78,7 +56,7 @@ export const App: React.FC = () => {
     return (
       <AuthPage
         onAuthenticated={(user) => {
-          resetClientWorkspaceState();
+          resetWorkspaceForAccountSwitch();
           setAuthUser(user);
         }}
       />

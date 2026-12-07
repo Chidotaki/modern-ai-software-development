@@ -4,6 +4,7 @@ import { prisma } from '../lib/prisma.js';
 import { serializeProject } from '../lib/projectSerializer.js';
 import {
   createTaskSchema,
+  getTodayCalendarDate,
   isValidCalendarDate,
   serializeTask,
   sortTasksParentsFirst,
@@ -307,7 +308,7 @@ projectsRouter.post('/', async (req: Request, res: Response, next: NextFunction)
     const userId = requireAuthUserId(req);
     const parsed = createProjectSchema.parse(req.body);
     const projectId = parsed.id || `proj-${Date.now()}`;
-    const createdAt = parsed.createdAt || new Date().toISOString().slice(0, 10);
+    const createdAt = parsed.createdAt || getTodayCalendarDate();
     const uniqueMembers = Array.from(new Set(parsed.memberIds));
 
     const projectDto: ProjectDto = {

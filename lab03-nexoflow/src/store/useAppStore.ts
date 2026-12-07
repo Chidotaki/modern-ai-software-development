@@ -208,6 +208,7 @@ interface AppState {
 }
 
 // Monotonic request tokens + global FIFO write queue to serialize all single-entity & batch mutations
+let authSessionEpoch = 0;
 let latestProjectsLoadSeq = 0;
 let latestTasksLoadSeq = 0;
 let latestBatchMutationSeq = 0;
@@ -215,9 +216,47 @@ const taskMutationSeq = new Map<string, number>();
 let globalWriteQueue: Promise<unknown> = Promise.resolve();
 
 function enqueueEntityMutation<T>(_key: string, fn: () => Promise<T>): Promise<T> {
-  const next = globalWriteQueue.catch(() => undefined).then(fn);
+  const capturedEpoch = authSessionEpoch;
+  const next = globalWriteQueue.catch(() => undefined).then(() => {
+    if (capturedEpoch !== authSessionEpoch) {
+      return Promise.reject(new Error('Session changed; stale mutation aborted'));
+    }
+    return fn();
+  });
   globalWriteQueue = next.catch(() => undefined);
   return next;
+}
+
+export function resetWorkspaceForAccountSwitch(): void {
+  authSessionEpoch++;
+  latestProjectsLoadSeq++;
+  latestTasksLoadSeq++;
+  latestBatchMutationSeq++;
+  taskMutationSeq.clear();
+  globalWriteQueue = Promise.resolve();
+
+  useAppStore.setState({
+    projects: [],
+    tasks: [],
+    selectedProjectId: '',
+    selectedTaskId: null,
+    scheduleConflictPreview: null,
+    undoStack: [],
+    redoStack: [],
+    projectTaskSeq: {},
+    globalSearchQuery: '',
+    toasts: [],
+    projectsLoaded: false,
+    tasksLoaded: false,
+    projectsLoading: false,
+    tasksLoading: false,
+    projectsApiError: null,
+    tasksApiError: null,
+  });
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.removeItem('nexoflow-pm-demo-v1');
+  }
 }
 
 function invalidateInFlightProjectLoad(): void {

@@ -19,6 +19,7 @@ let server: Server;
 let baseUrl = '';
 let disconnectPrisma: (() => Promise<void>) | null = null;
 let authCookie = '';
+const previousDatabaseUrl = process.env.DATABASE_URL;
 
 async function api(method: string, urlPath: string, body?: unknown) {
   const headers: Record<string, string> = {};
@@ -95,18 +96,39 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
   });
 
   afterAll(async () => {
-    if (server) {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-    if (disconnectPrisma) {
-      await disconnectPrisma();
-    }
-    for (const file of [tmpDbPath, `${tmpDbPath}-journal`, `${tmpDbPath}-wal`, `${tmpDbPath}-shm`]) {
-      if (fs.existsSync(file)) {
-        try {
-          fs.unlinkSync(file);
-        } catch {
-          // Best-effort cleanup on Windows if handle lags briefly
+    try {
+      if (server) {
+        await new Promise<void>((resolve, reject) =>
+          server.close((err) => (err ? reject(err) : resolve()))
+        );
+      }
+    } finally {
+      try {
+        if (disconnectPrisma) {
+          await disconnectPrisma();
+        }
+      } finally {
+        for (const file of [
+          tmpDbPath,
+          `${tmpDbPath}-journal`,
+          `${tmpDbPath}-wal`,
+          `${tmpDbPath}-shm`,
+        ]) {
+          if (fs.existsSync(file)) {
+            try {
+              fs.unlinkSync(file);
+            } catch (err) {
+              console.warn(
+                `Failed to remove temporary test database file "${file}":`,
+                err instanceof Error ? err.message : err
+              );
+            }
+          }
+        }
+        if (previousDatabaseUrl === undefined) {
+          delete process.env.DATABASE_URL;
+        } else {
+          process.env.DATABASE_URL = previousDatabaseUrl;
         }
       }
     }
@@ -132,6 +154,17 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
   });
 
   it('IT-02: POST /api/tasks rejects invalid payloads (400) and duplicate project task codes (409)', async () => {
+    const seed = await api('POST', '/api/tasks', {
+      id: 't-dup-seed',
+      code: 'INT-102-DUP',
+      projectId: 'proj-int-test',
+      phaseId: 'ph-int-1',
+      title: 'Duplicate Code Seed Task',
+      startDate: '2026-11-02',
+      dueDate: '2026-11-05',
+    });
+    expect(seed.status).toBe(201);
+
     const invalid = await api('POST', '/api/tasks', {
       code: 'INT-102',
       projectId: 'proj-int-test',
@@ -144,7 +177,7 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
     expect(typeof invalid.body.error).toBe('string');
 
     const dup = await api('POST', '/api/tasks', {
-      code: 'INT-101',
+      code: 'INT-102-DUP',
       projectId: 'proj-int-test',
       phaseId: 'ph-int-1',
       title: 'Duplicate Code Task',
@@ -156,7 +189,18 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
   });
 
   it('IT-03: PUT /api/tasks/:id updates and persists task fields and returns 404 for nonexistent ID', async () => {
-    const updated = await api('PUT', '/api/tasks/t-int-1', {
+    const seed = await api('POST', '/api/tasks', {
+      id: 't-upd-1',
+      code: 'INT-103',
+      projectId: 'proj-int-test',
+      phaseId: 'ph-int-1',
+      title: 'Task Before Update',
+      startDate: '2026-11-02',
+      dueDate: '2026-11-05',
+    });
+    expect(seed.status).toBe(201);
+
+    const updated = await api('PUT', '/api/tasks/t-upd-1', {
       title: 'Updated Integration Task',
       status: 'in_progress',
       progress: 40,
@@ -237,7 +281,19 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
   });
 
   it('IT-06: true mid-transaction SQLite rollback reverts Project and Task #1 when Task #2 hits P2002', async () => {
-    // Task #1 is valid and writes inside tx; Task #2 reuses existing PK 't-int-1' from proj-int-test
+    // Seed a dedicated existing task PK so IT-06 is completely independent of IT-01
+    const existing = await api('POST', '/api/tasks', {
+      id: 't-rbk-existing',
+      code: 'INT-106',
+      projectId: 'proj-int-test',
+      phaseId: 'ph-int-1',
+      title: 'Pre-existing PK Collision Target',
+      startDate: '2026-11-02',
+      dueDate: '2026-11-05',
+    });
+    expect(existing.status).toBe(201);
+
+    // Task #1 is valid and writes inside tx; Task #2 reuses existing PK 't-rbk-existing'
     // so validation passes within the new project, then SQLite throws P2002 mid-transaction.
     const res = await api('POST', '/api/projects', {
       id: 'proj-rollback-test',
@@ -267,7 +323,7 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
           dueDate: '2026-11-04',
         },
         {
-          id: 't-int-1', // collides with existing PK in SQLite mid-transaction!
+          id: 't-rbk-existing', // collides with existing PK in SQLite mid-transaction!
           code: 'RBK-102',
           projectId: 'proj-rollback-test',
           phaseId: 'ph-rbk-1',

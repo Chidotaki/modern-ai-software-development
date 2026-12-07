@@ -18,6 +18,25 @@ export const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const ENTITY_ID_RE = /^[a-zA-Z0-9._-]{2,80}$/;
 
+export function getTodayCalendarDate(
+  now = new Date(),
+  timeZone = process.env.APP_TIMEZONE || 'Asia/Ho_Chi_Minh'
+): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(now);
+  } catch {
+    const y = now.getUTCFullYear();
+    const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+    const d = String(now.getUTCDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+}
+
 export function isValidCalendarDate(dateStr: string): boolean {
   if (!ISO_DATE_RE.test(dateStr)) return false;
   const [y, m, d] = dateStr.split('-').map(Number);

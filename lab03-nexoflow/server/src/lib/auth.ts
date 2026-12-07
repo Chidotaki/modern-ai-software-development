@@ -38,7 +38,12 @@ export function getSessionTokenFromRequest(req: Request): string | null {
     const key = part.slice(0, idx).trim();
     if (key === SESSION_COOKIE_NAME) {
       const value = part.slice(idx + 1).trim();
-      return value ? decodeURIComponent(value) : null;
+      if (!value) return null;
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return null;
+      }
     }
   }
   return null;

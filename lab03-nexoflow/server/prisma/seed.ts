@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { hashPassword } from '../src/lib/auth.js';
 import { DEMO_PROJECTS } from '../src/data/demoProjects.js';
 import { DEMO_TASKS, type TaskDto } from '../src/data/demoTasks.js';
 
@@ -32,13 +33,37 @@ function sortTasksParentsFirst(tasks: TaskDto[]): TaskDto[] {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Development demo seed cannot run in production.');
+  }
+
+  const demoEmail = (process.env.DEMO_SEED_EMAIL || 'demo@nexoflow.local').trim().toLowerCase();
+  const demoPassword = process.env.DEMO_SEED_PASSWORD || 'NexoFlowDev123!';
+  const passwordHash = await hashPassword(demoPassword);
+
+  const demoUser = await prisma.user.upsert({
+    where: { email: demoEmail },
+    update: {},
+    create: {
+      email: demoEmail,
+      name: 'Demo Manager',
+      passwordHash,
+    },
+  });
+
+  // Assign any legacy unowned projects to the dev demo user
+  await prisma.project.updateMany({
+    where: { ownerId: null },
+    data: { ownerId: demoUser.id },
+  });
+
   const existingMeta = await prisma.appMeta.findUnique({
     where: { key: SEED_META_KEY },
   });
 
   if (existingMeta) {
     console.log(
-      `Demo seed "${SEED_META_KEY}" already applied at ${existingMeta.value}. Skipping to preserve user modifications and deletions.`
+      `Demo seed "${SEED_META_KEY}" already applied at ${existingMeta.value}. Ensured dev demo account (${demoEmail}) owns unowned demo projects.`
     );
     return;
   }
@@ -51,7 +76,7 @@ async function main() {
     for (const project of DEMO_PROJECTS) {
       await tx.project.upsert({
         where: { id: project.id },
-        update: {},
+        update: { ownerId: demoUser.id },
         create: {
           id: project.id,
           code: project.code,
@@ -68,6 +93,7 @@ async function main() {
           color: project.color,
           phases: JSON.stringify(project.phases),
           createdAt: project.createdAt,
+          ownerId: demoUser.id,
         },
       });
     }

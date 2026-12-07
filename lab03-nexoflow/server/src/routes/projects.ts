@@ -132,11 +132,32 @@ function parseProjectId(raw: unknown): string {
   return result.data;
 }
 
+function requireAuthUserId(req: Request): string {
+  if (!req.authUser?.id) {
+    throw new AppError(401, 'Authentication required');
+  }
+  return req.authUser.id;
+}
+
+function assertProjectOwner(
+  project: { ownerId: string | null } | null,
+  userId: string
+): asserts project is { ownerId: string } {
+  if (!project) {
+    throw new AppError(404, 'Project not found');
+  }
+  if (project.ownerId !== userId) {
+    throw new AppError(403, 'Forbidden: you do not have access to this project');
+  }
+}
+
 export const projectsRouter = Router();
 
-projectsRouter.get('/', async (_req: Request, res: Response, next: NextFunction) => {
+projectsRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const rows = await prisma.project.findMany({
+      where: { ownerId: userId },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
     res.json(rows.map(serializeProject));
@@ -145,14 +166,34 @@ projectsRouter.get('/', async (_req: Request, res: Response, next: NextFunction)
   }
 });
 
-// Transactional Reset Demo Data: restores both 5 projects and 61 tasks atomically
-projectsRouter.post('/reset-demo', async (_req: Request, res: Response, next: NextFunction) => {
+// Development-only transactional Reset Demo Data: restores 5 projects and 61 tasks for current user
+projectsRouter.post('/reset-demo', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
+    if (process.env.NODE_ENV === 'production' || process.env.ALLOW_DEMO_RESET !== 'true') {
+      throw new AppError(403, 'Demo reset is disabled in this environment');
+    }
+
     const orderedTasks = sortTasksParentsFirst(DEMO_TASKS);
+    const demoProjectIds = DEMO_PROJECTS.map((p) => p.id);
 
     const { projects, tasks } = await prisma.$transaction(async (tx) => {
-      await tx.task.deleteMany();
-      await tx.project.deleteMany();
+      const conflicting = await tx.project.findFirst({
+        where: {
+          id: { in: demoProjectIds },
+          ownerId: { notIn: [userId] },
+        },
+        select: { id: true },
+      });
+      if (conflicting) {
+        throw new AppError(
+          409,
+          'Demo dataset is currently owned by another user and cannot be overwritten'
+        );
+      }
+
+      await tx.task.deleteMany({ where: { project: { ownerId: userId } } });
+      await tx.project.deleteMany({ where: { ownerId: userId } });
 
       for (const project of DEMO_PROJECTS) {
         await tx.project.create({
@@ -172,6 +213,7 @@ projectsRouter.post('/reset-demo', async (_req: Request, res: Response, next: Ne
             color: project.color,
             phases: JSON.stringify(project.phases),
             createdAt: project.createdAt,
+            ownerId: userId,
           },
         });
       }
@@ -209,9 +251,11 @@ projectsRouter.post('/reset-demo', async (_req: Request, res: Response, next: Ne
       });
 
       const projRows = await tx.project.findMany({
+        where: { ownerId: userId },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
       });
       const taskRows = await tx.task.findMany({
+        where: { project: { ownerId: userId } },
         orderBy: [{ projectId: 'asc' }, { startDate: 'asc' }, { code: 'asc' }],
       });
 
@@ -230,11 +274,10 @@ projectsRouter.post('/reset-demo', async (_req: Request, res: Response, next: Ne
 // GET /api/projects/:projectId/tasks
 projectsRouter.get('/:projectId/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const projectId = parseProjectId(req.params.projectId);
     const project = await prisma.project.findUnique({ where: { id: projectId } });
-    if (!project) {
-      throw new AppError(404, 'Project not found');
-    }
+    assertProjectOwner(project, userId);
 
     const rows = await prisma.task.findMany({
       where: { projectId },
@@ -248,11 +291,10 @@ projectsRouter.get('/:projectId/tasks', async (req: Request, res: Response, next
 
 projectsRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseProjectId(req.params.id);
     const row = await prisma.project.findUnique({ where: { id } });
-    if (!row) {
-      throw new AppError(404, 'Project not found');
-    }
+    assertProjectOwner(row, userId);
     res.json(serializeProject(row));
   } catch (err) {
     next(err);
@@ -262,6 +304,7 @@ projectsRouter.get('/:id', async (req: Request, res: Response, next: NextFunctio
 // Supports both standalone project creation and atomic template Project + Task[] creation
 projectsRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const parsed = createProjectSchema.parse(req.body);
     const projectId = parsed.id || `proj-${Date.now()}`;
     const createdAt = parsed.createdAt || new Date().toISOString().slice(0, 10);
@@ -332,6 +375,7 @@ projectsRouter.post('/', async (req: Request, res: Response, next: NextFunction)
           color: projectDto.color,
           phases: JSON.stringify(projectDto.phases),
           createdAt: projectDto.createdAt,
+          ownerId: userId,
         },
       });
 
@@ -379,14 +423,13 @@ projectsRouter.post('/', async (req: Request, res: Response, next: NextFunction)
 
 projectsRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseProjectId(req.params.id);
     const parsed = updateProjectSchema.parse(req.body);
 
     const updated = await prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({ where: { id } });
-      if (!existing) {
-        throw new AppError(404, 'Project not found');
-      }
+      assertProjectOwner(existing, userId);
 
       const nextStartDate = parsed.startDate ?? existing.startDate;
       const nextEndDate = parsed.endDate ?? existing.endDate;
@@ -442,13 +485,12 @@ projectsRouter.put('/:id', async (req: Request, res: Response, next: NextFunctio
 
 projectsRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseProjectId(req.params.id);
 
     await prisma.$transaction(async (tx) => {
       const existing = await tx.project.findUnique({ where: { id } });
-      if (!existing) {
-        throw new AppError(404, 'Project not found');
-      }
+      assertProjectOwner(existing, userId);
       await tx.task.deleteMany({ where: { projectId: id } });
       await tx.project.delete({ where: { id } });
     });

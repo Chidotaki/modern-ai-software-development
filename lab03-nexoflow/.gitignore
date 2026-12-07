@@ -4,7 +4,12 @@ server/dist/
 .vite/
 *.local
 .env
+.env.*
+!.env.example
 server/.env
+server/.env.*
 server/prisma/*.db
 server/prisma/*.db-journal
+server/prisma/*.db-wal
+server/prisma/*.db-shm
 *.log

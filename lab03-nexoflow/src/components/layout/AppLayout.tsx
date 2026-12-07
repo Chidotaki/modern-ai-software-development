@@ -7,37 +7,37 @@ import {
   ChevronRight,
   FolderKanban,
   LayoutDashboard,
+  LogOut,
   Map,
   Menu,
   Plus,
   RotateCcw,
   Search,
-  ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
+import type { AuthUser } from '../../api/auth';
 import { useAppStore } from '../../store/useAppStore';
 import { calculateProjectMetrics, TASK_STATUS_CONFIG } from '../../utils/calculations';
-import { UserAvatar } from '../common/UserAvatar';
 import { ToastContainer } from '../common/ToastContainer';
 import { CreateProjectModal } from '../forms/CreateProjectModal';
 import { TaskDetailDrawer } from '../forms/TaskDetailDrawer';
 import { ScheduleConflictModal } from '../timeline/ScheduleConflictModal';
 
-export const AppLayout: React.FC = () => {
+interface AppLayoutProps {
+  authUser: AuthUser;
+  onLogout: () => void;
+}
+
+export const AppLayout: React.FC<AppLayoutProps> = ({ authUser, onLogout }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const {
     projects,
     tasks,
-    users,
-    selectedProjectId,
-    setSelectedProjectId,
-    rolePerspective,
-    setRolePerspective,
     currentUserId,
-    setCurrentUserId,
+    setSelectedProjectId,
+    selectedProjectId,
     setSelectedTaskId,
     openCreateProjectModal,
     initializeWorkspaceFromApi,
@@ -82,7 +82,6 @@ export const AppLayout: React.FC = () => {
     }
   };
 
-  const currentUser = users.find((u) => u.id === currentUserId) || users[0];
   const activeProject =
     projects.find((p) => p.id === selectedProjectId) || projects[0];
 
@@ -381,20 +380,20 @@ export const AppLayout: React.FC = () => {
           )}
         </div>
 
-        {/* Bottom Demo Controls */}
+        {/* Bottom Authenticated Account & Dev Reset Controls */}
         <div className="p-3 border-t border-ledger-rail-border bg-[#111C20] space-y-2.5">
           {!sidebarCollapsed ? (
             <>
               <div className="flex items-center justify-between gap-2.5">
-                <UserAvatar user={currentUser} size="sm" />
+                <div className="w-7 h-7 rounded-full bg-brand-600/30 border border-brand-500/50 text-brand-100 text-xs font-semibold flex items-center justify-center shrink-0">
+                  {authUser.name.trim().slice(0, 1).toUpperCase()}
+                </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-[13px] font-semibold text-white truncate">
-                    {currentUser.name}
+                    {authUser.name}
                   </p>
                   <p className="text-xs text-[#9EB2BA] truncate">
-                    {rolePerspective === 'manager'
-                      ? 'Góc nhìn: Quản lý Dự án'
-                      : 'Góc nhìn: Thành viên'}
+                    {authUser.email}
                   </p>
                 </div>
               </div>
@@ -604,52 +603,21 @@ export const AppLayout: React.FC = () => {
               )}
             </div>
 
-            {/* Demo Role Switcher */}
-            <div
-              className="inline-flex items-center bg-ledger-subtle p-0.5 rounded-lg border border-ledger-hairline"
-              title="Chuyển đổi góc nhìn Demo (Không phải phân quyền bảo mật backend)"
-            >
+            {/* Authenticated Account + Sign Out */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="hidden xl:inline text-[13px] font-medium text-ledger-ink max-w-[180px] truncate">
+                {authUser.name}
+              </span>
               <button
                 type="button"
-                aria-pressed={rolePerspective === 'manager'}
-                onClick={() => setRolePerspective('manager')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
-                  rolePerspective === 'manager'
-                    ? 'bg-ledger-surface text-brand-700 border border-ledger-hairline/80'
-                    : 'text-ledger-muted hover:text-ledger-ink border border-transparent'
-                }`}
+                onClick={onLogout}
+                aria-label="Đăng xuất"
+                className="px-2.5 py-1.5 rounded-md border border-ledger-hairline bg-ledger-surface hover:bg-ledger-subtle text-xs font-medium text-ledger-ink inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               >
-                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Quản lý (PM)</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={rolePerspective === 'member'}
-                onClick={() => setRolePerspective('member')}
-                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
-                  rolePerspective === 'member'
-                    ? 'bg-ledger-surface text-brand-700 border border-ledger-hairline/80'
-                    : 'text-ledger-muted hover:text-ledger-ink border border-transparent'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Thành viên</span>
+                <LogOut className="w-3.5 h-3.5 text-ledger-muted" aria-hidden="true" />
+                <span className="hidden sm:inline">Đăng xuất</span>
               </button>
             </div>
-
-            {/* Active Demo User Selector */}
-            <select
-              aria-label="Chọn nhân sự đang trải nghiệm"
-              value={currentUserId}
-              onChange={(e) => setCurrentUserId(e.target.value)}
-              className="hidden xl:block text-[13px] font-medium bg-ledger-surface border border-ledger-hairline rounded-md px-2.5 py-1.5 text-ledger-ink whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
-            >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-            </select>
           </div>
         </header>
 

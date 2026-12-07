@@ -18,15 +18,20 @@ const dbUrl = `file:${tmpDbPath.replace(/\\/g, '/')}`;
 let server: Server;
 let baseUrl = '';
 let disconnectPrisma: (() => Promise<void>) | null = null;
+let authCookie = '';
 
 async function api(method: string, urlPath: string, body?: unknown) {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (authCookie) headers['Cookie'] = authCookie;
+
   const res = await fetch(`${baseUrl}${urlPath}`, {
     method,
-    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
-  return { status: res.status, body: json };
+  return { status: res.status, body: json, headers: res.headers };
 }
 
 describe('Backend Task & Transaction API Integration (Lab 04)', () => {
@@ -54,6 +59,17 @@ describe('Backend Task & Transaction API Integration (Lab 04)', () => {
         resolve();
       });
     });
+
+    // Authenticate a dedicated test owner for isolated integration tests
+    const regRes = await api('POST', '/api/auth/register', {
+      name: 'Integration Test Owner',
+      email: 'int-owner@nexoflow.test',
+      password: 'TestPassword123!',
+    });
+    expect(regRes.status).toBe(201);
+    const setCookie = regRes.headers.get('set-cookie') || '';
+    authCookie = setCookie.split(';')[0] || '';
+    expect(authCookie).toContain('nexoflow_session=');
 
     // Seed one isolated test project inside the temporary test DB
     const projRes = await api('POST', '/api/projects', {

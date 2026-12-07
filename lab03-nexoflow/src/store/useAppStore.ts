@@ -23,11 +23,6 @@ import {
   type BatchTaskUpdateItem,
 } from '../api/tasks';
 import {
-  importWorkspaceSnapshotToBackend,
-  markLegacyMigrationCompleted,
-  readLegacyLocalStorageSnapshot,
-} from '../api/migration';
-import {
   computeActionReassignPreview,
   computeActionReschedulePreview,
   computeScheduleConflictPreview,
@@ -539,21 +534,7 @@ export const useAppStore = create<AppState>()(
         const seq = ++latestProjectsLoadSeq;
         set({ projectsLoading: true, projectsApiError: null });
         try {
-          // Safe, idempotent same-origin legacy migration (never marks complete if any record fails)
-          const legacySnapshot = readLegacyLocalStorageSnapshot();
-          if (legacySnapshot) {
-            const report = await importWorkspaceSnapshotToBackend(legacySnapshot);
-            if (report.completed) {
-              markLegacyMigrationCompleted();
-            } else if (report.failures.length > 0) {
-              get().addToast({
-                title: 'Di chuyển dữ liệu cũ chưa hoàn tất',
-                description: `${report.failures.length} bản ghi chưa thể đồng bộ; sẽ thử lại lần sau.`,
-                type: 'warning',
-              });
-            }
-          }
-
+          // Security: never auto-import shared browser localStorage into an authenticated user's account
           const backendProjects = await projectsApi.list();
           if (seq !== latestProjectsLoadSeq) return;
 
@@ -2513,14 +2494,8 @@ export const useAppStore = create<AppState>()(
         };
       }),
       partialize: (state) => ({
-        users: state.users,
-        selectedProjectId: state.selectedProjectId,
         activeProjectView: state.activeProjectView,
-        rolePerspective: state.rolePerspective,
-        currentUserId: state.currentUserId,
-        undoStack: state.undoStack,
-        redoStack: state.redoStack,
-        projectTaskSeq: state.projectTaskSeq,
+        sidebarCollapsed: state.sidebarCollapsed,
       }),
     }
   )

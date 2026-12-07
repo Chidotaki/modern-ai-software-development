@@ -24,17 +24,43 @@ function parseTaskId(req: Request): string {
   return result.data;
 }
 
+function requireAuthUserId(req: Request): string {
+  if (!req.authUser?.id) {
+    throw new AppError(401, 'Authentication required');
+  }
+  return req.authUser.id;
+}
+
+function assertProjectOwner(
+  project: { ownerId: string | null } | null,
+  userId: string
+): asserts project is { ownerId: string } {
+  if (!project) {
+    throw new AppError(404, 'Project not found');
+  }
+  if (project.ownerId !== userId) {
+    throw new AppError(403, 'Forbidden: you do not have access to this project');
+  }
+}
+
 export const tasksRouter = Router();
 
 // GET /api/tasks and GET /api/tasks?projectId=:projectId
 tasksRouter.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const rawProjectId = req.query.projectId;
     if (rawProjectId !== undefined) {
       if (typeof rawProjectId !== 'string' || !ENTITY_ID_RE.test(rawProjectId.trim())) {
         throw new AppError(400, 'Invalid projectId query parameter');
       }
       const projectId = rawProjectId.trim();
+      const project = await prisma.project.findUnique({
+        where: { id: projectId },
+        select: { ownerId: true },
+      });
+      assertProjectOwner(project, userId);
+
       const rows = await prisma.task.findMany({
         where: { projectId },
         orderBy: [{ startDate: 'asc' }, { code: 'asc' }],
@@ -44,6 +70,7 @@ tasksRouter.get('/', async (req: Request, res: Response, next: NextFunction) => 
     }
 
     const rows = await prisma.task.findMany({
+      where: { project: { ownerId: userId } },
       orderBy: [{ projectId: 'asc' }, { startDate: 'asc' }, { code: 'asc' }],
     });
     res.json(rows.map(serializeTask));
@@ -56,6 +83,7 @@ tasksRouter.get('/', async (req: Request, res: Response, next: NextFunction) => 
 // Supports atomic combined Project + Task updates (Action Center, Smart Impact Preview, Undo/Redo)
 tasksRouter.put('/batch', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const parsed = batchUpdateSchema.parse(req.body);
 
     const result = await prisma.$transaction(async (tx) => {
@@ -87,6 +115,10 @@ tasksRouter.put('/batch', async (req: Request, res: Response, next: NextFunction
         const foundProjIds = new Set(projectRows.map((p) => p.id));
         const missingProj = Array.from(affectedProjectIds).find((id) => !foundProjIds.has(id));
         throw new AppError(404, `Project "${missingProj}" not found`);
+      }
+
+      for (const projRow of projectRows) {
+        assertProjectOwner(projRow, userId);
       }
 
       // Compute and validate proposed final Project states
@@ -223,6 +255,7 @@ tasksRouter.put('/batch', async (req: Request, res: Response, next: NextFunction
 // POST /api/tasks (supports both top-level tasks and multi-level subtasks via parentId)
 tasksRouter.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const parsed = createTaskSchema.parse(req.body);
     const taskId =
       parsed.id || `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -232,9 +265,7 @@ tasksRouter.post('/', async (req: Request, res: Response, next: NextFunction) =>
       const projectRow = await tx.project.findUnique({
         where: { id: parsed.projectId },
       });
-      if (!projectRow) {
-        throw new AppError(404, `Project "${parsed.projectId}" not found`);
-      }
+      assertProjectOwner(projectRow, userId);
       const project = serializeProject(projectRow);
 
       const existingRows = await tx.task.findMany({
@@ -310,11 +341,16 @@ tasksRouter.post('/', async (req: Request, res: Response, next: NextFunction) =>
 // GET /api/tasks/:id
 tasksRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseTaskId(req);
-    const row = await prisma.task.findUnique({ where: { id } });
+    const row = await prisma.task.findUnique({
+      where: { id },
+      include: { project: { select: { ownerId: true } } },
+    });
     if (!row) {
       throw new AppError(404, 'Task not found');
     }
+    assertProjectOwner(row.project, userId);
     res.json(serializeTask(row));
   } catch (err) {
     next(err);
@@ -324,6 +360,7 @@ tasksRouter.get('/:id', async (req: Request, res: Response, next: NextFunction) 
 // PUT /api/tasks/:id
 tasksRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseTaskId(req);
     const parsed = updateTaskSchema.parse(req.body);
 
@@ -336,9 +373,7 @@ tasksRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) 
       const projectRow = await tx.project.findUnique({
         where: { id: existingRow.projectId },
       });
-      if (!projectRow) {
-        throw new AppError(404, `Project "${existingRow.projectId}" not found`);
-      }
+      assertProjectOwner(projectRow, userId);
       const project = serializeProject(projectRow);
 
       const allProjectRows = await tx.task.findMany({
@@ -412,18 +447,23 @@ tasksRouter.put('/:id', async (req: Request, res: Response, next: NextFunction) 
 // POST /api/tasks/:id/comments
 tasksRouter.post('/:id/comments', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseTaskId(req);
     const parsed = createCommentSchema.parse(req.body);
 
     const result = await prisma.$transaction(async (tx) => {
-      const existingRow = await tx.task.findUnique({ where: { id } });
+      const existingRow = await tx.task.findUnique({
+        where: { id },
+        include: { project: { select: { ownerId: true } } },
+      });
       if (!existingRow) {
         throw new AppError(404, 'Task not found');
       }
+      assertProjectOwner(existingRow.project, userId);
       const existing = serializeTask(existingRow);
       const comment: TaskCommentDto = {
         id: `cm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        userId: parsed.userId,
+        userId,
         text: parsed.text,
         createdAt: new Date().toISOString(),
       };
@@ -449,13 +489,18 @@ tasksRouter.post('/:id/comments', async (req: Request, res: Response, next: Next
 // DELETE /api/tasks/:id (recursive descendant deletion + dependency cleanup)
 tasksRouter.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const userId = requireAuthUserId(req);
     const id = parseTaskId(req);
 
     const deletedIds = await prisma.$transaction(async (tx) => {
-      const targetRow = await tx.task.findUnique({ where: { id } });
+      const targetRow = await tx.task.findUnique({
+        where: { id },
+        include: { project: { select: { ownerId: true } } },
+      });
       if (!targetRow) {
         throw new AppError(404, 'Task not found');
       }
+      assertProjectOwner(targetRow.project, userId);
 
       const projectRows = await tx.task.findMany({
         where: { projectId: targetRow.projectId },

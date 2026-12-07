@@ -124,7 +124,7 @@ export const DEMO_PROJECTS: ProjectDto[] = [
     status: 'planning',
     health: 'on_track',
     startDate: '2026-10-26',
-    endDate: '2026-12-10',
+    endDate: '2026-12-14',
     managerId: 'u-linh',
     memberIds: ['u-linh', 'u-binh', 'u-vy', 'u-lan'],
     color: '#0d9488',

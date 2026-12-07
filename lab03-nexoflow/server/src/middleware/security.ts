@@ -1,10 +1,49 @@
 import type { NextFunction, Request, Response } from 'express';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const LOGIN_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
-const LOGIN_MAX_ATTEMPTS = 10;
+const RATE_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
+const LOGIN_MAX_PER_EMAIL = 10;
+const LOGIN_MAX_PER_IP = 30;
+const REGISTER_MAX_PER_IP = 10;
+const MAX_TRACKED_KEYS = 2000;
 
-const loginAttemptsByKey = new Map<string, number[]>();
+const loginAttemptsByEmail = new Map<string, number[]>();
+const loginAttemptsByIp = new Map<string, number[]>();
+const registerAttemptsByIp = new Map<string, number[]>();
+
+function recordAndCheckRateLimit(
+  store: Map<string, number[]>,
+  key: string,
+  maxAttempts: number,
+  now: number
+): boolean {
+  // Bounded cleanup: prune expired keys when approaching cap
+  if (store.size >= MAX_TRACKED_KEYS) {
+    for (const [k, timestamps] of store.entries()) {
+      const active = timestamps.filter((ts) => now - ts < RATE_WINDOW_MS);
+      if (active.length === 0) {
+        store.delete(k);
+      } else {
+        store.set(k, active);
+      }
+    }
+    while (store.size >= MAX_TRACKED_KEYS) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey === undefined) break;
+      store.delete(oldestKey);
+    }
+  }
+
+  const recent = (store.get(key) ?? []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (recent.length >= maxAttempts) {
+    store.set(key, recent);
+    return false;
+  }
+
+  recent.push(now);
+  store.set(key, recent);
+  return true;
+}
 
 export function getAllowedOrigins(): string[] {
   const raw = process.env.CORS_ORIGIN ?? 'http://localhost:5176';
@@ -55,25 +94,45 @@ export function loginRateLimiter(req: Request, res: Response, next: NextFunction
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   const email =
     typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  const key = `${ip}:${email}`;
 
-  const recent = (loginAttemptsByKey.get(key) ?? []).filter(
-    (ts) => now - ts < LOGIN_WINDOW_MS
+  const emailAllowed = recordAndCheckRateLimit(
+    loginAttemptsByEmail,
+    `${ip}:${email}`,
+    LOGIN_MAX_PER_EMAIL,
+    now
   );
+  const ipAllowed = recordAndCheckRateLimit(loginAttemptsByIp, ip, LOGIN_MAX_PER_IP, now);
 
-  if (recent.length >= LOGIN_MAX_ATTEMPTS) {
-    loginAttemptsByKey.set(key, recent);
+  if (!emailAllowed || !ipAllowed) {
     res.status(429).json({
       error: 'Too many login attempts. Please wait a few minutes and try again.',
     });
     return;
   }
 
-  recent.push(now);
-  loginAttemptsByKey.set(key, recent);
+  next();
+}
+
+export function registerRateLimiter(req: Request, res: Response, next: NextFunction): void {
+  const now = Date.now();
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const allowed = recordAndCheckRateLimit(
+    registerAttemptsByIp,
+    ip,
+    REGISTER_MAX_PER_IP,
+    now
+  );
+  if (!allowed) {
+    res.status(429).json({
+      error: 'Too many registration attempts. Please wait a few minutes and try again.',
+    });
+    return;
+  }
   next();
 }
 
 export function resetLoginRateLimiter(): void {
-  loginAttemptsByKey.clear();
+  loginAttemptsByEmail.clear();
+  loginAttemptsByIp.clear();
+  registerAttemptsByIp.clear();
 }

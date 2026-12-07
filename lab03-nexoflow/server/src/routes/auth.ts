@@ -12,7 +12,7 @@ import {
   verifyPassword,
 } from '../lib/auth.js';
 import { requireAuth } from '../middleware/auth.js';
-import { loginRateLimiter } from '../middleware/security.js';
+import { loginRateLimiter, registerRateLimiter } from '../middleware/security.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const registerSchema = z.object({
@@ -47,7 +47,10 @@ const loginSchema = z.object({
 
 export const authRouter = Router();
 
-authRouter.post('/register', async (req: Request, res: Response, next: NextFunction) => {
+authRouter.post(
+  '/register',
+  registerRateLimiter,
+  async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = registerSchema.parse(req.body);
     const existing = await prisma.user.findUnique({ where: { email: parsed.email } });

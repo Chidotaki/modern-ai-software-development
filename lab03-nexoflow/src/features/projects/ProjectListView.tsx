@@ -48,101 +48,135 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
 
   if (tasks.length === 0) {
     return (
-      <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-        <Layers className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-        <h3 className="text-sm font-bold text-slate-800">
+      <div className="bg-ledger-surface rounded-[10px] border border-ledger-hairline p-10 text-center">
+        <Layers className="w-9 h-9 text-ledger-hairline mx-auto mb-3" aria-hidden="true" />
+        <h2 className="text-[15px] font-semibold text-ledger-ink">
           Không tìm thấy công việc phù hợp với bộ lọc hiện tại
-        </h3>
-        <p className="text-xs text-slate-500 mt-1">
+        </h2>
+        <p className="text-sm text-ledger-muted mt-1">
           Hãy thử xóa bộ lọc hoặc sử dụng thanh Thêm Nhanh (Quick Add) phía trên để tạo công việc mới.
         </p>
       </div>
     );
   }
 
+  const visiblePhases = project.phases
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map((phase) => ({
+      phase,
+      phaseTopTasks: topLevelTasks.filter((t) => t.phaseId === phase.id),
+    }))
+    .filter((entry) => entry.phaseTopTasks.length > 0);
+
+  const colCount = showExtendedColumns ? 7 : 4;
+
   return (
-    <div className="space-y-3.5">
-      {/* Progressive Disclosure Column Toggle Bar */}
-      <div className="flex items-center justify-between px-1 text-xs">
-        <span className="text-slate-500">
-          Hiển thị <strong>{tasks.length}</strong> hạng mục theo cấu trúc giai đoạn
+    <div className="space-y-2.5">
+      {/* Compact Ledger Utility Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5 text-[13px]">
+        <span className="text-ledger-muted">
+          Hiển thị{' '}
+          <strong className="font-mono tabular-nums text-ledger-ink">{tasks.length}</strong>{' '}
+          hạng mục ·{' '}
+          <span className="font-mono tabular-nums">{visiblePhases.length}</span> giai đoạn
         </span>
         <button
           type="button"
+          aria-pressed={showExtendedColumns}
           onClick={() => setShowExtendedColumns(!showExtendedColumns)}
-          className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+          className={`px-2.5 py-1 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
             showExtendedColumns
-              ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-              : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+              ? 'bg-brand-50 border-brand-200 text-brand-800 font-semibold'
+              : 'bg-ledger-surface border-ledger-hairline text-ledger-ink hover:bg-ledger-subtle/70'
           }`}
           title="Chuyển đổi giữa chế độ cột cơ bản (tối giản) và chế độ đầy đủ thông số kỹ thuật"
         >
-          <Columns3 className="w-3.5 h-3.5" />
+          <Columns3 className="w-3.5 h-3.5" aria-hidden="true" />
           <span>
             {showExtendedColumns
               ? 'Cột hiển thị: Đầy đủ (7 cột)'
-              : 'Cột hiển thị: Cơ bản (+Hiện Ưu tiên, Giờ, Tiến độ)'}
+              : 'Cột hiển thị: Cơ bản (+Ưu tiên, Giờ, Tiến độ)'}
           </span>
         </button>
       </div>
 
-      {project.phases
-        .slice()
-        .sort((a, b) => a.order - b.order)
-        .map((phase) => {
-          const phaseTopTasks = topLevelTasks.filter((t) => t.phaseId === phase.id);
-          if (phaseTopTasks.length === 0) return null;
+      {/* Continuous Hairline-Ruled Operational Ledger Table */}
+      <section
+        aria-label="Bảng công việc dự án"
+        className="bg-ledger-surface rounded-lg border border-ledger-hairline overflow-hidden"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-ledger-hairline text-xs font-semibold text-ledger-muted bg-ledger-row">
+                <th scope="col" className="py-2.5 pl-4 pr-3 min-w-[290px] lg:min-w-[360px]">
+                  Công việc
+                </th>
+                <th scope="col" className="py-2.5 px-3 w-[156px] whitespace-nowrap">
+                  Trạng thái
+                </th>
+                <th scope="col" className="py-2.5 px-3 w-[168px] whitespace-nowrap">
+                  Người phụ trách
+                </th>
+                <th scope="col" className="py-2.5 pl-3 pr-4 w-[138px] whitespace-nowrap">
+                  Hạn hoàn thành
+                </th>
+                {showExtendedColumns && (
+                  <>
+                    <th scope="col" className="py-2.5 px-3 w-24 whitespace-nowrap">
+                      Ưu tiên
+                    </th>
+                    <th scope="col" className="py-2.5 px-3 w-20 text-right whitespace-nowrap">
+                      Nỗ lực
+                    </th>
+                    <th scope="col" className="py-2.5 pl-3 pr-4 w-36 whitespace-nowrap">
+                      Tiến độ
+                    </th>
+                  </>
+                )}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#ECE9E2] text-[13px]">
+              {visiblePhases.map(({ phase, phaseTopTasks }) => {
+                const isPhaseCollapsed = Boolean(collapsedPhases[phase.id]);
 
-          const isPhaseCollapsed = Boolean(collapsedPhases[phase.id]);
+                return (
+                  <React.Fragment key={phase.id}>
+                    {/* Continuous Inline Phase Divider Row */}
+                    <tr className="bg-[#F3F1EB] border-y border-ledger-hairline">
+                      <td colSpan={colCount} className="p-0">
+                        <button
+                          type="button"
+                          aria-expanded={!isPhaseCollapsed}
+                          onClick={() => togglePhase(phase.id)}
+                          className="w-full px-4 py-2 flex items-center justify-between gap-2 text-left hover:bg-ledger-subtle transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-600"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {isPhaseCollapsed ? (
+                              <ChevronRight className="w-4 h-4 text-ledger-muted shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="w-4 h-4 text-ledger-muted shrink-0" aria-hidden="true" />
+                            )}
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full shrink-0"
+                              style={{ backgroundColor: phase.color }}
+                            />
+                            <h2 className="text-sm font-semibold text-ledger-ink truncate">
+                              {phase.name}
+                            </h2>
+                            <span className="font-mono text-xs tabular-nums text-ledger-muted shrink-0">
+                              ({phaseTopTasks.length})
+                            </span>
+                          </div>
+                        </button>
+                      </td>
+                    </tr>
 
-          return (
-            <div
-              key={phase.id}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden"
-            >
-              {/* Phase Header */}
-              <div
-                onClick={() => togglePhase(phase.id)}
-                className="px-4 py-3 bg-slate-50/90 border-b border-slate-200/80 flex items-center justify-between cursor-pointer hover:bg-slate-100/70 transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  {isPhaseCollapsed ? (
-                    <ChevronRight className="w-4 h-4 text-slate-500" />
-                  ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-500" />
-                  )}
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: phase.color }}
-                  />
-                  <h3 className="text-xs font-bold text-slate-900">{phase.name}</h3>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-slate-200/80 text-slate-700">
-                    {phaseTopTasks.length} hạng mục
-                  </span>
-                </div>
-              </div>
-
-              {/* Tasks Table */}
-              {!isPhaseCollapsed && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-200/80 text-[11px] font-semibold uppercase tracking-wider text-slate-400 bg-white">
-                        <th className="py-2.5 pl-4 pr-3 min-w-[260px]">Công việc</th>
-                        <th className="py-2.5 px-3 w-40">Trạng thái</th>
-                        <th className="py-2.5 px-3 w-44">Người phụ trách</th>
-                        <th className="py-2.5 px-3 w-40">Hạn hoàn thành</th>
-                        {showExtendedColumns && (
-                          <>
-                            <th className="py-2.5 px-3 w-24">Ưu tiên</th>
-                            <th className="py-2.5 px-3 w-24 text-right">Nỗ lực</th>
-                            <th className="py-2.5 pl-3 pr-4 w-32">Tiến độ</th>
-                          </>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-xs">
-                      {phaseTopTasks.map((task) => {
+                    {/* Phase Task Rows */}
+                    {!isPhaseCollapsed &&
+                      phaseTopTasks.map((task) => {
                         const childTasks = tasks.filter((st) => st.parentId === task.id);
                         const rollup = getParentTaskRollup(task, allProjectTasks);
                         const isParentCollapsed = Boolean(collapsedParents[task.id]);
@@ -155,85 +189,97 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                           return (
                             <tr
                               key={rowTask.id}
-                              className={`group transition-colors hover:bg-indigo-50/35 ${
-                                isSubtask ? 'bg-slate-50/45' : ''
+                              className={`group transition-colors hover:bg-brand-50/45 ${
+                                isSubtask ? 'bg-ledger-row/80' : 'bg-ledger-surface'
                               }`}
                             >
                               {/* Title & Hierarchy cell */}
-                              <td className="py-2.5 pl-4 pr-3">
+                              <td className="py-2 pl-4 pr-3">
                                 <div
-                                  className={`flex items-center gap-2 ${
-                                    isSubtask ? 'pl-6' : ''
+                                  className={`flex items-center gap-2 min-w-0 ${
+                                    isSubtask ? 'pl-5' : ''
                                   }`}
                                 >
                                   {!isSubtask && childTasks.length > 0 ? (
                                     <button
                                       type="button"
+                                      aria-expanded={!isParentCollapsed}
+                                      aria-label={`${isParentCollapsed ? 'Mở' : 'Đóng'} công việc con của ${rowTask.title}`}
                                       onClick={() => toggleParent(rowTask.id)}
-                                      className="p-0.5 rounded hover:bg-slate-200 text-slate-500 shrink-0"
+                                      className="p-0.5 rounded hover:bg-ledger-subtle text-ledger-muted shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                                       title="Mở/Đóng công việc con"
                                     >
                                       {isParentCollapsed ? (
-                                        <ChevronRight className="w-3.5 h-3.5" />
+                                        <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
                                       ) : (
-                                        <ChevronDown className="w-3.5 h-3.5" />
+                                        <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
                                       )}
                                     </button>
                                   ) : (
-                                    <span className="w-4 shrink-0 text-slate-300 text-center">
+                                    <span
+                                      aria-hidden="true"
+                                      className="w-4 shrink-0 text-ledger-muted/60 text-center"
+                                    >
                                       {isSubtask ? '↳' : ''}
                                     </span>
                                   )}
 
                                   {rowTask.isMilestone && (
-                                    <Flag className="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" />
+                                    <Flag
+                                      className="w-3.5 h-3.5 text-amber-600 fill-amber-500 shrink-0"
+                                      aria-hidden="true"
+                                    />
                                   )}
 
-                                  <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                                  <span className="font-mono text-xs tabular-nums text-ledger-muted shrink-0">
                                     {rowTask.code}
                                   </span>
 
                                   <button
                                     type="button"
                                     onClick={() => setSelectedTaskId(rowTask.id)}
-                                    className={`text-left font-medium hover:text-indigo-600 transition-colors line-clamp-1 ${
-                                      rowTask.status === 'completed'
-                                        ? 'line-through text-slate-400'
+                                    title={rowTask.title}
+                                    className={`text-left font-medium hover:text-brand-700 transition-colors truncate min-w-0 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 rounded ${
+                                      rowTask.status === 'completed' || rowTask.status === 'cancelled'
+                                        ? 'line-through text-ledger-muted'
                                         : rowTask.isMilestone
-                                        ? 'font-bold text-amber-900'
-                                        : 'text-slate-900'
+                                        ? 'font-semibold text-amber-900'
+                                        : 'text-ledger-ink'
                                     }`}
                                   >
                                     {rowTask.title}
                                   </button>
 
                                   {!isSubtask && childTasks.length > 0 && (
-                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-mono text-slate-600 shrink-0">
+                                    <span className="px-1.5 py-0.5 rounded bg-ledger-subtle border border-ledger-hairline/70 text-[11px] font-mono tabular-nums text-ledger-muted shrink-0 whitespace-nowrap">
                                       {rollup.completedChildCount}/{rollup.childCount} con
                                     </span>
                                   )}
 
                                   {rowTask.predecessorIds.length > 0 && (
                                     <span
-                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-600 text-[10px] font-mono shrink-0"
+                                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 border border-brand-200/80 text-[11px] font-mono tabular-nums shrink-0"
                                       title={`Phụ thuộc vào ${rowTask.predecessorIds.length} công việc trước`}
                                     >
-                                      <GitBranch className="w-3 h-3" />
+                                      <GitBranch className="w-3 h-3" aria-hidden="true" />
                                       {rowTask.predecessorIds.length}
                                     </span>
                                   )}
 
                                   {rowTask.comments.length > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-400 shrink-0">
-                                      <MessageSquare className="w-3 h-3" />
+                                    <span
+                                      className="inline-flex items-center gap-0.5 text-xs font-mono tabular-nums text-ledger-muted shrink-0"
+                                      aria-label={`${rowTask.comments.length} bình luận`}
+                                    >
+                                      <MessageSquare className="w-3 h-3" aria-hidden="true" />
                                       {rowTask.comments.length}
                                     </span>
                                   )}
                                 </div>
                               </td>
 
-                              {/* Inline Status Editing */}
-                              <td className="py-2.5 px-3">
+                              {/* Inline Status Editing (Single-line) */}
+                              <td className="py-2 px-3 whitespace-nowrap">
                                 <select
                                   aria-label={`Trạng thái của ${rowTask.title}`}
                                   value={rowTask.status}
@@ -251,7 +297,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                       })
                                     )
                                   }
-                                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-full border cursor-pointer focus:outline-none ${
+                                  className={`text-xs font-semibold px-2 py-1 rounded border cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
                                     TASK_STATUS_CONFIG[rowTask.status].badgeClass
                                   }`}
                                 >
@@ -260,7 +306,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                       <option
                                         key={st}
                                         value={st}
-                                        className="bg-white text-slate-800"
+                                        className="bg-white text-ledger-ink"
                                       >
                                         {TASK_STATUS_CONFIG[st].label}
                                       </option>
@@ -270,8 +316,8 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                               </td>
 
                               {/* Inline Assignee Editing */}
-                              <td className="py-2.5 px-3">
-                                <div className="flex items-center gap-2">
+                              <td className="py-2 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-2 min-w-0">
                                   <UserAvatar user={assignee} size="xs" />
                                   <select
                                     aria-label={`Người phụ trách ${rowTask.title}`}
@@ -290,7 +336,7 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                         })
                                       )
                                     }
-                                    className="text-xs font-medium text-slate-700 bg-transparent hover:bg-slate-100 rounded px-1.5 py-1 focus:outline-none cursor-pointer max-w-[130px] truncate"
+                                    className="text-[13px] font-medium text-ledger-ink bg-transparent hover:bg-ledger-subtle rounded px-1 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer max-w-[136px] truncate transition-colors"
                                   >
                                     <option value="">Chưa gán</option>
                                     {users.map((u) => (
@@ -303,19 +349,19 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                               </td>
 
                               {/* Dates, Overdue & Quick Detail Action */}
-                              <td className="py-2.5 px-3">
+                              <td className="py-2 pl-3 pr-4 whitespace-nowrap">
                                 <div className="flex items-center justify-between gap-2">
                                   <div className="flex flex-col">
                                     <span
-                                      className={`font-mono text-[11px] ${
+                                      className={`font-mono text-xs tabular-nums ${
                                         overdue
-                                          ? 'text-rose-600 font-bold'
-                                          : 'text-slate-700'
+                                          ? 'text-rose-700 font-semibold'
+                                          : 'text-ledger-ink'
                                       }`}
                                     >
                                       {formatDateVN(rowTask.dueDate, 'dd/MM/yyyy')}
                                     </span>
-                                    <span className="text-[10px] text-slate-400">
+                                    <span className="text-[11px] text-ledger-muted tabular-nums">
                                       Từ {formatDateVN(rowTask.startDate, 'dd/MM')}
                                       {overdue ? ' • Quá hạn' : ''}
                                     </span>
@@ -323,11 +369,12 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                   {!showExtendedColumns && (
                                     <button
                                       type="button"
+                                      aria-label={`Mở chi tiết công việc ${rowTask.title}`}
                                       onClick={() => setSelectedTaskId(rowTask.id)}
-                                      className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                                      className="p-1.5 rounded-md text-ledger-muted hover:text-brand-700 hover:bg-brand-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                                       title="Mở chi tiết, giờ ước tính & phụ thuộc"
                                     >
-                                      <SlidersHorizontal className="w-3.5 h-3.5" />
+                                      <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                                     </button>
                                   )}
                                 </div>
@@ -336,9 +383,9 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                               {/* Optional Extended Columns (Priority, Effort, Progress) */}
                               {showExtendedColumns && (
                                 <>
-                                  <td className="py-2.5 px-3">
+                                  <td className="py-2 px-3 whitespace-nowrap">
                                     <span
-                                      className={`inline-block px-2 py-0.5 rounded text-[11px] font-medium border ${
+                                      className={`inline-block px-2 py-0.5 rounded text-xs font-medium border ${
                                         TASK_PRIORITY_CONFIG[rowTask.priority].badgeClass
                                       }`}
                                     >
@@ -346,19 +393,19 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                     </span>
                                   </td>
 
-                                  <td className="py-2.5 px-3 text-right font-mono text-xs text-slate-600">
+                                  <td className="py-2 px-3 text-right font-mono text-[13px] tabular-nums text-ledger-ink whitespace-nowrap">
                                     {rowTask.isMilestone ? (
-                                      <span className="text-[10px] text-amber-600">Mốc</span>
+                                      <span className="text-xs font-sans font-medium text-amber-800">Mốc</span>
                                     ) : (
                                       `${rowRollup.estimatedHours}h`
                                     )}
                                   </td>
 
-                                  <td className="py-2.5 pl-3 pr-4">
+                                  <td className="py-2 pl-3 pr-4 whitespace-nowrap">
                                     <div className="flex items-center gap-2">
-                                      <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                      <div className="flex-1 h-1.5 bg-ledger-subtle rounded-full overflow-hidden">
                                         <div
-                                          className="h-full rounded-full transition-all"
+                                          className="h-full rounded-full transition-[width] duration-200"
                                           style={{
                                             width: `${rowRollup.progress}%`,
                                             backgroundColor:
@@ -366,16 +413,17 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                                           }}
                                         />
                                       </div>
-                                      <span className="font-mono text-[11px] text-slate-500 w-8 text-right">
+                                      <span className="font-mono text-xs tabular-nums text-ledger-muted w-9 text-right">
                                         {rowRollup.progress}%
                                       </span>
                                       <button
                                         type="button"
+                                        aria-label={`Mở chi tiết công việc ${rowTask.title}`}
                                         onClick={() => setSelectedTaskId(rowTask.id)}
-                                        className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                                        className="p-1 rounded-md text-ledger-muted hover:text-brand-700 hover:bg-brand-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                                         title="Mở chi tiết & phụ thuộc"
                                       >
-                                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                                        <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
                                       </button>
                                     </div>
                                   </td>
@@ -393,13 +441,13 @@ export const ProjectListView: React.FC<ProjectListViewProps> = ({
                           </React.Fragment>
                         );
                       })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          );
-        })}
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 };

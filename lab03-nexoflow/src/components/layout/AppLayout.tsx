@@ -164,92 +164,105 @@ export const AppLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex bg-ledger-canvas text-ledger-ink">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:px-3 focus:py-1.5 focus:rounded-md focus:bg-brand-600 focus:text-white focus:text-sm focus:font-medium"
+      >
+        Bỏ qua đến nội dung chính
+      </a>
+
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-xs lg:hidden no-print"
+          aria-hidden="true"
+          className="fixed inset-0 z-40 bg-ledger-rail/60 lg:hidden no-print"
           onClick={() => setMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 flex flex-col bg-slate-900 text-slate-200 border-r border-slate-800 transition-all duration-200 no-print ${
-          sidebarCollapsed ? 'lg:w-18' : 'lg:w-64'
+        aria-label="Điều hướng chính"
+        className={`fixed lg:static inset-y-0 left-0 z-50 flex flex-col bg-ledger-rail text-[#E4ECEF] border-r border-ledger-rail-border transition-[transform,width] duration-200 no-print ${
+          sidebarCollapsed ? 'lg:w-[72px]' : 'lg:w-64'
         } ${
           mobileMenuOpen
-            ? 'translate-x-0 w-68'
+            ? 'translate-x-0 w-72'
             : '-translate-x-full lg:translate-x-0'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-15 px-4 flex items-center justify-between border-b border-slate-800/80 shrink-0">
+        <div className="h-13 px-4 flex items-center justify-between border-b border-ledger-rail-border shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm shrink-0">
+            <div className="w-7 h-7 rounded-md bg-brand-600 flex items-center justify-center text-white font-semibold text-sm shrink-0">
               N
             </div>
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="font-bold text-sm text-white tracking-tight">
-                    NexoFlow
-                  </span>
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                    Enterprise
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  Không gian Quản trị Dự án
+                <span
+                  translate="no"
+                  className="block font-semibold text-[15px] text-white tracking-[-0.01em] leading-tight"
+                >
+                  NexoFlow
+                </span>
+                <p className="text-[11px] text-[#9EB2BA] truncate leading-tight mt-0.5">
+                  Quản trị Dự án & Nguồn lực
                 </p>
               </div>
             )}
           </div>
           <button
+            type="button"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+            aria-label={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
+            className="hidden lg:flex p-1.5 rounded-md text-[#A9BCC3] hover:text-white hover:bg-ledger-rail-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
             title={sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
           >
             {sidebarCollapsed ? (
-              <ChevronRight className="w-4 h-4" />
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
             ) : (
-              <ChevronLeft className="w-4 h-4" />
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             )}
           </button>
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white"
+            aria-label="Đóng menu"
+            className="lg:hidden p-1.5 rounded-md text-[#A9BCC3] hover:text-white hover:bg-ledger-rail-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Create Project CTA */}
-        <div className="p-3 border-b border-slate-800/80">
+        <div className="p-3 border-b border-ledger-rail-border">
           <button
+            type="button"
             onClick={() => {
               setMobileMenuOpen(false);
               openCreateProjectModal();
             }}
-            className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition-colors ${
+            aria-label="Khởi tạo dự án mới từ mẫu"
+            className={`w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-200 ${
               sidebarCollapsed ? 'px-0' : ''
             }`}
             title="Khởi tạo dự án mới từ mẫu"
           >
-            <Plus className="w-4 h-4 shrink-0" />
+            <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
             {!sidebarCollapsed && <span>Tạo Dự án Mới (Mẫu)</span>}
           </button>
         </div>
 
         {/* Primary 5 Modules Navigation */}
-        <div className="flex-1 overflow-y-auto px-3 py-3 space-y-5">
+        <div className="flex-1 overflow-y-auto px-3 py-3.5 space-y-5">
           <div>
             {!sidebarCollapsed && (
-              <p className="px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <p className="px-2.5 mb-1.5 text-xs font-medium text-[#9EB2BA]">
                 5 Phân hệ Chính
               </p>
             )}
-            <nav className="space-y-1">
+            <nav className="space-y-0.5" aria-label="Phân hệ chính">
               {primaryNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -258,20 +271,20 @@ export const AppLayout: React.FC = () => {
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
-                      `flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
+                      `flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
                         isActive
-                          ? 'bg-indigo-600/95 text-white font-semibold shadow-xs'
-                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                          ? 'bg-brand-600 text-white font-semibold'
+                          : 'text-[#D0DCE0] hover:bg-ledger-rail-hover hover:text-white'
                       }`
                     }
                     title={item.label}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                       {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                     </div>
                     {!sidebarCollapsed && item.badge && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-slate-800 text-slate-300">
+                      <span className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded bg-white/10 text-[#E4ECEF]">
                         {item.badge}
                       </span>
                     )}
@@ -284,11 +297,11 @@ export const AppLayout: React.FC = () => {
           {/* Supporting Module: My Tasks */}
           <div>
             {!sidebarCollapsed && (
-              <p className="px-2.5 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <p className="px-2.5 mb-1.5 text-xs font-medium text-[#9EB2BA]">
                 Cá nhân
               </p>
             )}
-            <nav className="space-y-1">
+            <nav className="space-y-0.5" aria-label="Công việc cá nhân">
               {supportingNavItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -297,20 +310,20 @@ export const AppLayout: React.FC = () => {
                     to={item.to}
                     onClick={() => setMobileMenuOpen(false)}
                     className={({ isActive }) =>
-                      `flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-medium transition-colors ${
+                      `flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
                         isActive
-                          ? 'bg-indigo-600/95 text-white font-semibold'
-                          : 'text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                          ? 'bg-brand-600 text-white font-semibold'
+                          : 'text-[#D0DCE0] hover:bg-ledger-rail-hover hover:text-white'
                       }`
                     }
                     title={item.label}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                       {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
                     </div>
                     {!sidebarCollapsed && item.badge && (
-                      <span className="px-1.5 py-0.5 text-[10px] font-mono rounded-md bg-indigo-500/20 text-indigo-300">
+                      <span className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums rounded bg-brand-600/25 text-brand-200">
                         {item.badge}
                       </span>
                     )}
@@ -324,16 +337,17 @@ export const AppLayout: React.FC = () => {
           {!sidebarCollapsed && (
             <div>
               <div className="px-2.5 mb-1.5 flex items-center justify-between">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                  Danh sách Dự án ({projects.length})
+                <p className="text-xs font-medium text-[#9EB2BA]">
+                  Danh sách Dự án <span className="font-mono tabular-nums">({projects.length})</span>
                 </p>
               </div>
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {projects.map((proj) => {
                   const metrics = calculateProjectMetrics(proj, tasks);
                   const isSelected = proj.id === selectedProjectId;
                   return (
                     <button
+                      type="button"
                       key={proj.id}
                       onClick={() => {
                         setSelectedProjectId(proj.id);
@@ -342,20 +356,21 @@ export const AppLayout: React.FC = () => {
                           navigate('/projects');
                         }
                       }}
-                      className={`w-full text-left px-2.5 py-2 rounded-xl text-xs flex items-center justify-between gap-2 transition-colors ${
+                      className={`w-full text-left px-2.5 py-2 rounded-lg text-[13px] flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300 ${
                         isSelected
-                          ? 'bg-slate-800 text-white font-semibold border border-slate-700'
-                          : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200'
+                          ? 'bg-ledger-rail-hover text-white font-semibold border border-[#354F59]'
+                          : 'text-[#C2D1D7] hover:bg-ledger-rail-hover/70 hover:text-white border border-transparent'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          aria-hidden="true"
+                          className="w-2 h-2 rounded-full shrink-0"
                           style={{ backgroundColor: proj.color }}
                         />
                         <span className="truncate">{proj.name}</span>
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400 shrink-0">
+                      <span className="text-[11px] font-mono tabular-nums text-[#A9BCC3] shrink-0">
                         {metrics.completionRatio}%
                       </span>
                     </button>
@@ -367,16 +382,16 @@ export const AppLayout: React.FC = () => {
         </div>
 
         {/* Bottom Demo Controls */}
-        <div className="p-3 border-t border-slate-800 bg-slate-950/50 space-y-2">
+        <div className="p-3 border-t border-ledger-rail-border bg-[#111C20] space-y-2.5">
           {!sidebarCollapsed ? (
             <>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2.5">
                 <UserAvatar user={currentUser} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-white truncate">
+                  <p className="text-[13px] font-semibold text-white truncate">
                     {currentUser.name}
                   </p>
-                  <p className="text-[10px] text-slate-400 truncate">
+                  <p className="text-xs text-[#9EB2BA] truncate">
                     {rolePerspective === 'manager'
                       ? 'Góc nhìn: Quản lý Dự án'
                       : 'Góc nhìn: Thành viên'}
@@ -385,27 +400,30 @@ export const AppLayout: React.FC = () => {
               </div>
               {!confirmResetOpen ? (
                 <button
+                  type="button"
                   onClick={() => setConfirmResetOpen(true)}
-                  className="w-full py-1.5 px-2.5 rounded-lg border border-slate-700 hover:border-slate-600 text-slate-300 hover:text-white text-[11px] font-medium flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full py-1.5 px-2.5 rounded-md border border-[#314851] hover:border-[#496672] hover:bg-ledger-rail-hover text-[#D0DCE0] hover:text-white text-xs font-medium flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Khôi phục Dữ liệu Mẫu</span>
                 </button>
               ) : (
-                <div className="p-2 rounded-lg bg-slate-800 border border-slate-700 space-y-1.5">
-                  <p className="text-[11px] text-slate-200 font-medium text-center">
+                <div className="p-2.5 rounded-lg bg-ledger-rail-hover border border-[#354F59] space-y-2">
+                  <p className="text-xs text-white font-medium text-center">
                     Đặt lại dữ liệu gốc?
                   </p>
                   <div className="flex gap-1.5">
                     <button
+                      type="button"
                       onClick={() => void handleResetDemo()}
-                      className="flex-1 py-1 rounded bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-500"
+                      className="flex-1 py-1.5 rounded-md bg-rose-600 text-white text-xs font-semibold hover:bg-rose-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"
                     >
                       Đồng ý
                     </button>
                     <button
+                      type="button"
                       onClick={() => setConfirmResetOpen(false)}
-                      className="flex-1 py-1 rounded bg-slate-700 text-slate-200 text-[11px]"
+                      className="flex-1 py-1.5 rounded-md bg-[#2A4049] hover:bg-[#354F59] text-[#E4ECEF] text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
                     >
                       Hủy
                     </button>
@@ -415,11 +433,13 @@ export const AppLayout: React.FC = () => {
             </>
           ) : (
             <button
+              type="button"
               onClick={() => void handleResetDemo()}
-              className="w-full p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 flex justify-center"
+              aria-label="Khôi phục Dữ liệu Mẫu"
+              className="w-full p-2 rounded-md text-[#A9BCC3] hover:text-white hover:bg-ledger-rail-hover flex justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
               title="Khôi phục Dữ liệu Mẫu"
             >
-              <RotateCcw className="w-4 h-4" />
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -428,128 +448,147 @@ export const AppLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Header */}
-        <header className="h-15 bg-white border-b border-slate-200 px-3 sm:px-6 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-12 sm:h-13 bg-ledger-surface border-b border-ledger-hairline px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             <button
+              type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              className="lg:hidden p-1.5 rounded-md text-ledger-muted hover:text-ledger-ink hover:bg-ledger-subtle transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               aria-label="Mở menu"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <span className="font-semibold text-slate-800 truncate">
-                  {getPageTitle()}
-                </span>
-                {activeProject && (
-                  <>
-                    <span className="hidden sm:inline text-slate-300">/</span>
-                    <div className="hidden sm:flex items-center gap-1.5">
-                      <span
-                        className="w-2 h-2 rounded-full"
-                        style={{ backgroundColor: activeProject.color }}
-                      />
-                      <select
-                        aria-label="Chọn dự án đang làm việc"
-                        value={selectedProjectId}
-                        onChange={(e) => setSelectedProjectId(e.target.value)}
-                        className="text-xs font-semibold text-indigo-700 bg-indigo-50/70 border border-indigo-200/80 rounded-lg px-2 py-1 focus:outline-none focus:border-indigo-600 cursor-pointer max-w-[260px] truncate"
-                      >
-                        {projects.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            [{p.code}] {p.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </>
-                )}
-              </div>
+            <div className="flex items-center gap-2 text-sm text-ledger-muted min-w-0 flex-1">
+              <span
+                className={`font-semibold text-ledger-ink truncate shrink-0 ${
+                  activeProject ? 'sm:hidden xl:inline' : ''
+                }`}
+              >
+                {getPageTitle()}
+              </span>
+              {activeProject && (
+                <>
+                  <span
+                    className="hidden xl:inline text-ledger-hairline shrink-0"
+                    aria-hidden="true"
+                  >
+                    /
+                  </span>
+                  <div className="hidden sm:flex items-center gap-1.5 min-w-0 flex-1 max-w-[300px]">
+                    <span
+                      aria-hidden="true"
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{ backgroundColor: activeProject.color }}
+                    />
+                    <select
+                      aria-label="Chọn dự án đang làm việc"
+                      value={selectedProjectId}
+                      onChange={(e) => setSelectedProjectId(e.target.value)}
+                      className="w-full text-[13px] font-medium text-brand-800 bg-brand-50/80 border border-brand-200 rounded-md px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer truncate"
+                    >
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id} className="bg-white text-ledger-ink">
+                          [{p.code}] {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
           {/* Right Header Controls: Global Search + Demo Role Switcher */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             {/* Global Search */}
-            <div className="relative hidden md:block w-64 lg:w-76">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+            <div className="relative hidden md:block w-48 lg:w-64">
+              <Search
+                className="w-3.5 h-3.5 text-ledger-muted absolute left-2.5 top-2.5 pointer-events-none"
+                aria-hidden="true"
+              />
               <input
                 type="text"
+                aria-label="Tìm dự án, mã hoặc công việc"
+                autoComplete="off"
                 value={globalSearchQuery}
                 onFocus={() => setSearchFocused(true)}
                 onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                 onChange={(e) => setGlobalSearchQuery(e.target.value)}
-                placeholder="Tìm dự án, mã hoặc công việc..."
-                className="w-full pl-9 pr-7 py-1.5 text-xs rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
+                placeholder="Tìm dự án, công việc…"
+                className="w-full pl-8 pr-7 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-ledger-canvas text-ledger-ink placeholder:text-ledger-muted focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:border-brand-600 transition-colors"
               />
               {globalSearchQuery && (
                 <button
+                  type="button"
+                  aria-label="Xóa từ khóa tìm kiếm"
                   onClick={() => setGlobalSearchQuery('')}
-                  className="absolute right-2.5 top-2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2 top-2 p-0.5 rounded text-ledger-muted hover:text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>
               )}
 
               {/* Search Dropdown */}
               {searchFocused && q.length > 0 && (
-                <div className="absolute left-0 right-0 mt-1.5 bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden z-50 max-h-96 overflow-y-auto">
+                <div className="absolute left-0 right-0 mt-1.5 bg-ledger-surface rounded-lg border border-ledger-hairline shadow-[0_8px_24px_rgba(20,28,31,0.10)] overflow-hidden z-50 max-h-96 overflow-y-auto overscroll-contain">
                   {matchedProjects.length === 0 && matchedTasks.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-slate-500">
+                    <div className="p-4 text-center text-[13px] text-ledger-muted">
                       Không tìm thấy dự án hoặc công việc khớp với “{globalSearchQuery}”.
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100">
+                    <div className="divide-y divide-[#ECE9E2]">
                       {matchedProjects.length > 0 && (
                         <div className="p-2">
-                          <p className="px-2 py-1 text-[10px] font-bold uppercase text-slate-400">
+                          <p className="px-2 py-1 text-xs font-medium text-ledger-muted">
                             Dự án ({matchedProjects.length})
                           </p>
                           {matchedProjects.map((p) => (
                             <button
+                              type="button"
                               key={p.id}
                               onMouseDown={() => {
                                 setSelectedProjectId(p.id);
                                 setGlobalSearchQuery('');
                                 navigate('/projects');
                               }}
-                              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 text-xs flex items-center justify-between"
+                              className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-brand-50 text-[13px] flex items-center justify-between gap-2 transition-colors"
                             >
-                              <span className="font-semibold text-slate-800 truncate">
-                                [{p.code}] {p.name}
+                              <span className="font-medium text-ledger-ink truncate">
+                                <span className="font-mono text-xs text-brand-700 mr-1">[{p.code}]</span>
+                                {p.name}
                               </span>
-                              <span className="text-[10px] text-slate-400">{p.industry}</span>
+                              <span className="text-xs text-ledger-muted shrink-0">{p.industry}</span>
                             </button>
                           ))}
                         </div>
                       )}
                       {matchedTasks.length > 0 && (
                         <div className="p-2">
-                          <p className="px-2 py-1 text-[10px] font-bold uppercase text-slate-400">
+                          <p className="px-2 py-1 text-xs font-medium text-ledger-muted">
                             Công việc ({matchedTasks.length})
                           </p>
                           {matchedTasks.map((t) => (
                             <button
+                              type="button"
                               key={t.id}
                               onMouseDown={() => {
                                 setSelectedProjectId(t.projectId);
                                 setSelectedTaskId(t.id);
                                 setGlobalSearchQuery('');
                               }}
-                              className="w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-indigo-50 text-xs flex items-center justify-between gap-2"
+                              className="w-full text-left px-2.5 py-1.5 rounded-md hover:bg-brand-50 text-[13px] flex items-center justify-between gap-2 transition-colors"
                             >
-                              <div className="min-w-0 flex-1">
-                                <span className="font-mono text-[11px] text-indigo-600 mr-1">
-                                  [{t.code}]
+                              <div className="min-w-0 flex-1 truncate">
+                                <span className="font-mono text-xs text-brand-700 mr-1.5">
+                                  {t.code}
                                 </span>
-                                <span className="text-slate-800 font-medium truncate">
+                                <span className="text-ledger-ink font-medium">
                                   {t.title}
                                 </span>
                               </div>
                               <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded border shrink-0 ${
+                                className={`text-[11px] px-1.5 py-0.5 rounded border shrink-0 ${
                                   TASK_STATUS_CONFIG[t.status].badgeClass
                                 }`}
                               >
@@ -567,29 +606,33 @@ export const AppLayout: React.FC = () => {
 
             {/* Demo Role Switcher */}
             <div
-              className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200"
+              className="inline-flex items-center bg-ledger-subtle p-0.5 rounded-lg border border-ledger-hairline"
               title="Chuyển đổi góc nhìn Demo (Không phải phân quyền bảo mật backend)"
             >
               <button
+                type="button"
+                aria-pressed={rolePerspective === 'manager'}
                 onClick={() => setRolePerspective('manager')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
                   rolePerspective === 'manager'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-ledger-surface text-brand-700 border border-ledger-hairline/80'
+                    : 'text-ledger-muted hover:text-ledger-ink border border-transparent'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Quản lý (PM)</span>
               </button>
               <button
+                type="button"
+                aria-pressed={rolePerspective === 'member'}
                 onClick={() => setRolePerspective('member')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
                   rolePerspective === 'member'
-                    ? 'bg-white text-indigo-700 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-ledger-surface text-brand-700 border border-ledger-hairline/80'
+                    : 'text-ledger-muted hover:text-ledger-ink border border-transparent'
                 }`}
               >
-                <Users className="w-3.5 h-3.5" />
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Thành viên</span>
               </button>
             </div>
@@ -599,11 +642,11 @@ export const AppLayout: React.FC = () => {
               aria-label="Chọn nhân sự đang trải nghiệm"
               value={currentUserId}
               onChange={(e) => setCurrentUserId(e.target.value)}
-              className="hidden xl:block text-xs font-medium bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:border-indigo-600"
+              className="hidden xl:block text-[13px] font-medium bg-ledger-surface border border-ledger-hairline rounded-md px-2.5 py-1.5 text-ledger-ink whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
             >
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
-                  👤 {u.name}
+                  {u.name}
                 </option>
               ))}
             </select>
@@ -611,11 +654,11 @@ export const AppLayout: React.FC = () => {
         </header>
 
         {/* Page Outlet */}
-        <main className="flex-1 min-w-0 flex flex-col">
+        <main id="main-content" className="flex-1 min-w-0 flex flex-col">
           {workspaceApiError && (
             <div
               role="alert"
-              className="mx-3 sm:mx-5 mt-3 px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-3"
+              className="mx-3 sm:mx-6 mt-4 px-4 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-center justify-between gap-3"
             >
               <span>
                 <strong>Lỗi API Máy chủ:</strong> {workspaceApiError}
@@ -623,15 +666,15 @@ export const AppLayout: React.FC = () => {
               <button
                 type="button"
                 onClick={() => void initializeWorkspaceFromApi()}
-                className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 shrink-0"
+                className="px-3 py-1 rounded-md bg-rose-700 text-white text-xs font-semibold hover:bg-rose-800 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
               >
                 Thử lại
               </button>
             </div>
           )}
           {isInitialHydrating ? (
-            <div className="p-8 text-center text-xs text-slate-500">
-              Đang đồng bộ dữ liệu Dự án và Công việc từ máy chủ...
+            <div className="p-8 text-center text-sm text-ledger-muted">
+              Đang đồng bộ dữ liệu Dự án và Công việc từ máy chủ…
             </div>
           ) : (
             <Outlet />

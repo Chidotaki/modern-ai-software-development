@@ -95,33 +95,69 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-3.5 transition-all">
-      <form onSubmit={handleSubmit} className="space-y-3">
-        {/* Default Quick Add Row (Minimal Interaction Cost: Name + Assignee + Due Date) */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5">
-          <div className="flex-1 relative">
-            <Plus className="w-4 h-4 text-indigo-600 absolute left-3 top-2.5 pointer-events-none" />
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                if (error) setError('');
-              }}
-              placeholder="Thêm nhanh công việc mới (Nhập tên công việc, chọn người phụ trách & hạn hoàn thành)..."
-              className="w-full pl-9 pr-3 py-2 text-xs font-medium rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition-all"
-            />
+    <div className="bg-ledger-surface rounded-lg border border-ledger-hairline px-3 py-2.5 sm:px-3.5">
+      <form onSubmit={handleSubmit} className="space-y-2.5">
+        {/* Default Quick Add Row: Full-width input on mobile/tablet, single row on desktop */}
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="flex-1 relative min-w-0">
+              <Plus
+                className="w-4 h-4 text-brand-600 absolute left-2.5 top-2.5 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                aria-label="Tên công việc mới"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  if (error) setError('');
+                }}
+                placeholder="Thêm nhanh công việc mới…"
+                className="w-full pl-8 pr-3 py-1.5 text-[13px] font-medium rounded-md border border-ledger-hairline bg-ledger-canvas text-ledger-ink placeholder:text-ledger-muted focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:border-brand-600 transition-colors"
+              />
+            </div>
+
+            {/* Compact mobile controls: Chi tiết + Submit inline on Row 1 */}
+            <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced(!showAdvanced)}
+                className={`px-2 py-1.5 rounded-md text-xs font-medium border transition-colors inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
+                  showAdvanced
+                    ? 'bg-brand-50 border-brand-200 text-brand-800'
+                    : 'bg-ledger-surface border-ledger-hairline text-ledger-muted hover:text-ledger-ink'
+                }`}
+              >
+                <span>Chi tiết</span>
+                {showAdvanced ? (
+                  <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-3 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Thêm</span>
+              </button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          {/* Tablet/Desktop inline metadata & submit controls */}
+          <div className="hidden sm:flex flex-wrap lg:flex-nowrap items-center gap-2 shrink-0">
             {/* Assignee Quick Select */}
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-              <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-ledger-canvas border border-ledger-hairline rounded-md px-2 py-1.5">
+              <UserCheck className="w-3.5 h-3.5 text-ledger-muted shrink-0" aria-hidden="true" />
               <select
                 aria-label="Người phụ trách công việc mới"
                 value={assigneeId}
                 onChange={(e) => setAssigneeId(e.target.value)}
-                className="text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+                className="text-[13px] font-medium text-ledger-ink bg-transparent focus-visible:outline-none cursor-pointer"
               >
                 <option value="">Chưa phân công</option>
                 {users.map((u) => (
@@ -133,74 +169,111 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             </div>
 
             {/* Due Date Quick Select */}
-            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5">
-              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="flex items-center gap-1.5 bg-ledger-canvas border border-ledger-hairline rounded-md px-2 py-1.5">
+              <Calendar className="w-3.5 h-3.5 text-ledger-muted shrink-0" aria-hidden="true" />
               <input
                 aria-label="Hạn hoàn thành công việc mới"
                 type="date"
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="text-xs font-medium text-slate-700 bg-transparent focus:outline-none cursor-pointer"
+                className="text-xs font-mono tabular-nums font-medium text-ledger-ink bg-transparent focus-visible:outline-none cursor-pointer"
               />
             </div>
 
             {/* Progressive Disclosure Toggle */}
             <button
               type="button"
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced(!showAdvanced)}
-              className={`px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors inline-flex items-center gap-1 ${
+              className={`px-2.5 py-1.5 rounded-md text-[13px] font-medium border transition-colors inline-flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 ${
                 showAdvanced
-                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
-                  : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                  ? 'bg-brand-50 border-brand-200 text-brand-800 font-semibold'
+                  : 'bg-ledger-surface border-ledger-hairline text-ledger-ink hover:bg-ledger-canvas'
               }`}
-              title="Mở rộng tùy chọn nâng cao (Ngày bắt đầu, Giờ ước tính, Độ ưu tiên, Phụ thuộc...)"
+              title="Mở rộng tùy chọn nâng cao (Ngày bắt đầu, Giờ ước tính, Độ ưu tiên, Phụ thuộc…)"
             >
               <span>Chi tiết</span>
               {showAdvanced ? (
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
               ) : (
-                <ChevronDown className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
               )}
             </button>
 
             {/* Submit Button */}
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-2xs inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
+              disabled={submitting}
+              className="px-3.5 py-1.5 rounded-md bg-brand-600 hover:bg-brand-700 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Thêm công việc</span>
             </button>
           </div>
         </div>
 
         {error && (
-          <p className="text-xs text-rose-600 font-medium pl-1">{error}</p>
+          <p role="alert" className="text-xs text-rose-700 font-medium pl-0.5">
+            {error}
+          </p>
         )}
 
         {/* Progressive Disclosure: Advanced Fields Drawer */}
         {showAdvanced && (
-          <div className="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 bg-slate-50/50 p-3 rounded-xl">
+          <div className="pt-2.5 border-t border-ledger-hairline grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 bg-ledger-row p-3 rounded-md">
+            {/* Mobile-only Assignee & Due Date inside expandable details */}
+            <div className="sm:hidden">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
+                Người phụ trách
+              </label>
+              <select
+                aria-label="Người phụ trách công việc mới (di động)"
+                value={assigneeId}
+                onChange={(e) => setAssigneeId(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              >
+                <option value="">Chưa phân công</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:hidden">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
+                Hạn hoàn thành
+              </label>
+              <input
+                aria-label="Hạn hoàn thành công việc mới (di động)"
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+              />
+            </div>
+
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
                 Ngày bắt đầu
               </label>
               <input
                 type="date"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
                 Giai đoạn dự án
               </label>
               <select
                 value={phaseId || project?.phases[0]?.id || ''}
                 onChange={(e) => setPhaseId(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                className="w-full px-2.5 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               >
                 {project?.phases.map((ph) => (
                   <option key={ph.id} value={ph.id}>
@@ -211,13 +284,13 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
                 Mức độ ưu tiên
               </label>
               <select
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                className="w-full px-2.5 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               >
                 {(Object.keys(TASK_PRIORITY_CONFIG) as TaskPriority[]).map((p) => (
                   <option key={p} value={p}>
@@ -228,7 +301,7 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
                 Nỗ lực ước tính (Giờ)
               </label>
               <div className="flex items-center gap-2">
@@ -239,14 +312,14 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
                   disabled={isMilestone}
                   value={isMilestone ? 0 : estimatedHours}
                   onChange={(e) => setEstimatedHours(Number(e.target.value) || 0)}
-                  className="w-full px-2.5 py-1.5 text-xs font-mono rounded-lg border border-slate-300 bg-white disabled:bg-slate-100"
+                  className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums rounded-md border border-ledger-hairline bg-white text-ledger-ink disabled:bg-ledger-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
                 />
-                <label className="inline-flex items-center gap-1 text-xs text-slate-600 shrink-0 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-xs text-ledger-ink shrink-0 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={isMilestone}
                     onChange={(e) => setIsMilestone(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
+                    className="rounded border-ledger-hairline text-brand-600 focus:ring-brand-600"
                   />
                   <span>Cột mốc</span>
                 </label>
@@ -254,7 +327,7 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              <label className="block text-xs font-medium text-ledger-muted mb-1">
                 Làm sau công việc (Phụ thuộc)
               </label>
               <select
@@ -276,9 +349,9 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
                     }
                   }
                 }}
-                className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                className="w-full px-2.5 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-white text-ledger-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               >
-                <option value="">-- Không phụ thuộc --</option>
+                <option value="">— Không phụ thuộc —</option>
                 {projectTasks.map((pt) => (
                   <option key={pt.id} value={pt.id}>
                     [{pt.code}] {pt.title} (Hạn {formatDateVN(pt.dueDate, 'dd/MM')})
@@ -288,16 +361,16 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             </div>
 
             {fsEvaluation.hasPredecessorViolation && (
-              <div className="sm:col-span-2 lg:col-span-5 p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+              <div className="sm:col-span-2 lg:col-span-5 p-2.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" aria-hidden="true" />
                   <span>
                     <strong>Xem trước lịch phụ thuộc (FS):</strong> Ngày bắt đầu đã chọn sớm hơn công việc tiền nhiệm{' '}
                     {fsEvaluation.controllingPredecessor && (
-                      <strong>[{fsEvaluation.controllingPredecessor.code}]</strong>
+                      <strong className="font-mono">[{fsEvaluation.controllingPredecessor.code}]</strong>
                     )}
                     . Hệ thống sẽ xếp lịch hợp lệ:{' '}
-                    <strong className="font-mono">
+                    <strong className="font-mono tabular-nums">
                       {formatDateVN(fsEvaluation.validStartDate)} →{' '}
                       {formatDateVN(fsEvaluation.validDueDate)}
                     </strong>
@@ -310,7 +383,7 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
                     setStartDate(fsEvaluation.validStartDate);
                     setDueDate(fsEvaluation.validDueDate);
                   }}
-                  className="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 shrink-0"
+                  className="px-2.5 py-1 rounded-md bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                 >
                   Cập nhật ô ngày
                 </button>
@@ -320,10 +393,11 @@ export const QuickAddTaskBar: React.FC<QuickAddTaskBarProps> = ({ projectId }) =
             <div className="sm:col-span-2 lg:col-span-5">
               <input
                 type="text"
+                aria-label="Mô tả chi tiết công việc mới"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Mô tả chi tiết hoặc ghi chú bàn giao (tùy chọn)..."
-                className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-300 bg-white"
+                placeholder="Mô tả chi tiết hoặc ghi chú bàn giao (tùy chọn)…"
+                className="w-full px-3 py-1.5 text-[13px] rounded-md border border-ledger-hairline bg-white text-ledger-ink placeholder:text-ledger-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
               />
             </div>
           </div>

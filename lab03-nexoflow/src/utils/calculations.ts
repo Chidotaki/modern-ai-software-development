@@ -39,9 +39,9 @@ export const TASK_STATUS_CONFIG: Record<
 > = {
   todo: {
     label: 'Cần làm',
-    badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
-    dotClass: 'bg-slate-400',
-    barColor: '#64748b',
+    badgeClass: 'bg-ledger-subtle text-[#2c383d] border-ledger-hairline',
+    dotClass: 'bg-[#526066]',
+    barColor: '#526066',
   },
   in_progress: {
     label: 'Đang thực hiện',
@@ -69,9 +69,9 @@ export const TASK_STATUS_CONFIG: Record<
   },
   cancelled: {
     label: 'Đã hủy',
-    badgeClass: 'bg-slate-100 text-slate-400 border-slate-200 line-through',
-    dotClass: 'bg-slate-300',
-    barColor: '#cbd5e1',
+    badgeClass: 'bg-ledger-subtle text-ledger-muted border-ledger-hairline line-through',
+    dotClass: 'bg-ledger-muted',
+    barColor: '#94a3b8',
   },
 };
 

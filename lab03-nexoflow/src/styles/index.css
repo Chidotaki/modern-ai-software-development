@@ -2,16 +2,46 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #f6f5f1;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eeece6;
+  --bg-rail: #162328;
+  --text-primary: #141c1f;
+  --text-muted: #526066;
+  --border-subtle: #dddad2;
+  --accent-primary: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #e6f4f1;
+}
+
 @layer base {
+  html {
+    color-scheme: light;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    color: #0f172a;
-    background-color: #f8fafc;
+    font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--text-primary);
+    background-color: var(--bg-canvas);
+    caret-color: var(--accent-primary);
     overflow-x: hidden;
+  }
+
+  h1,
+  h2 {
+    text-wrap: balance;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: #134e4a;
   }
 }
 
-/* Custom sleek scrollbars */
+/* Warm stone scrollbars aligned with the ledger palette */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -22,12 +52,23 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #c8c3b8;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9e988b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Print styles for Report PDF export */

@@ -9,7 +9,9 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
+    "db:generate:pg": "prisma generate --schema=prisma/schema.postgres.prisma",
     "db:migrate": "prisma migrate dev",
+    "db:push:pg": "prisma db push --schema=prisma/schema.postgres.prisma",
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: nexoflow-api
+    runtime: node
+    plan: free
+    rootDir: lab03-nexoflow
+    buildCommand: npm ci && npm run build:render
+    startCommand: npm run start:render
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ALLOW_DEMO_RESET
+        value: "false"
+      - key: APP_TIMEZONE
+        value: Asia/Ho_Chi_Minh
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
